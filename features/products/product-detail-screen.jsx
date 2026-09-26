@@ -37,6 +37,7 @@ import { formatDate } from "@/lib/format";
 import { stockStatus } from "@/mock/products";
 import {
   colorHex,
+  isUploadedImage,
   pickVariant,
   productGallery,
   relatedStyles,
@@ -45,6 +46,22 @@ import {
 } from "@/lib/product-media";
 import { cn } from "@/lib/utils";
 import { ROUTES, productPath } from "@/constants/routes";
+
+function GalleryImage({ src, alt, priority = false, sizes }) {
+  if (isUploadedImage(src)) {
+    return <img src={src} alt={alt} className="absolute inset-0 h-full w-full object-cover" />;
+  }
+  return (
+    <Image
+      src={src}
+      alt={alt}
+      fill
+      priority={priority}
+      className="object-cover"
+      sizes={sizes}
+    />
+  );
+}
 
 function Fact({ label, value, mono }) {
   return (
@@ -170,13 +187,10 @@ export function ProductDetailScreen() {
       <div className="grid items-start gap-8 lg:grid-cols-[minmax(280px,420px)_minmax(0,1fr)] xl:grid-cols-[minmax(320px,480px)_minmax(0,1fr)]">
         <section>
           <div className="relative h-[min(68vh,560px)] overflow-hidden rounded-[16px] border border-border bg-surface-2">
-            <Image
+            <GalleryImage
               src={gallery[activeImage] ?? gallery[0]}
               alt={product.name}
-              fill
               priority
-              loading="eager"
-              className="object-cover"
               sizes="(max-width: 1024px) 100vw, 480px"
             />
             <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/55 to-transparent p-4">
@@ -203,7 +217,7 @@ export function ProductDetailScreen() {
                   index === activeImage ? "border-brand ring-2 ring-brand/30" : "border-border"
                 )}
               >
-                <Image src={src} alt="" fill className="object-cover" sizes="120px" />
+                <GalleryImage src={src} alt="" sizes="120px" />
               </button>
             ))}
           </div>

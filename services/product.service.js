@@ -11,7 +11,7 @@ export const productService = {
     if (query) {
       const q = query.toLowerCase();
       items = items.filter((p) =>
-        [p.name, p.articleNumber, p.barcode, p.color, p.size, p.brand]
+        [p.name, p.articleNumber, p.barcode, p.color, p.size, p.brand, ...(p.colors ?? []), ...(p.sizes ?? [])]
           .join(" ")
           .toLowerCase()
           .includes(q)

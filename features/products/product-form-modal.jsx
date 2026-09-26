@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { ImagePlus, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +17,11 @@ import { useDataStore } from "@/store/data.store";
 import { productService } from "@/services/product.service";
 import { productSchema } from "@/schemas/forms";
 import { canViewCostPrice } from "@/lib/permissions";
+import { cn } from "@/lib/utils";
+
+const COLOR_PRESETS = ["Black", "White", "Navy", "Charcoal", "Brown", "Olive", "Grey", "Beige", "Maroon", "Burgundy", "Camel", "Ivory"];
+const SIZE_PRESETS = ["XS", "S", "M", "L", "XL", "XXL", "XXXL", "One Size"];
+const MAX_IMAGES = 6;
 
 const empty = {
   name: "",
@@ -23,8 +29,8 @@ const empty = {
   barcode: "",
   categoryId: "cat_jackets",
   brand: "Bin Ayaz",
-  color: "",
-  size: "",
+  color: "Black",
+  size: "M",
   costPrice: 0,
   salePrice: 0,
   stock: 0,
@@ -33,12 +39,119 @@ const empty = {
   status: "active",
 };
 
+function splitList(value, list) {
+  if (Array.isArray(list) && list.length) return list.map((item) => String(item).trim()).filter(Boolean);
+  return String(value || "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function uniqueLabels(items) {
+  const seen = new Set();
+  const next = [];
+  for (const item of items) {
+    const label = String(item || "").trim().replace(/\s+/g, " ");
+    const key = label.toLowerCase();
+    if (!label || seen.has(key)) continue;
+    seen.add(key);
+    next.push(label);
+  }
+  return next;
+}
+
+function compressImage(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("read"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("decode"));
+      img.onload = () => {
+        const max = 960;
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", 0.72));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function MultiValueField({ label, hint, placeholder, addLabel, values, suggestions, onChange, error }) {
+  const [draft, setDraft] = useState("");
+
+  const add = (raw) => {
+    const labelText = String(raw || "").trim().replace(/\s+/g, " ");
+    if (!labelText) return;
+    onChange(uniqueLabels([...values, labelText]));
+    setDraft("");
+  };
+
+  const remove = (item) => {
+    onChange(values.filter((value) => value.toLowerCase() !== item.toLowerCase()));
+  };
+
+  const selected = new Set(values.map((value) => value.toLowerCase()));
+
+  return (
+    <Field label={label} error={error}>
+      <div className="flex gap-2">
+        <Input
+          value={draft}
+          placeholder={placeholder}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              add(draft);
+            }
+          }}
+        />
+        <Button type="button" variant="outline" onClick={() => add(draft)}>
+          {addLabel}
+        </Button>
+      </div>
+      <p className="mt-1.5 text-[11px] text-muted">{hint}</p>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {suggestions.map((item) => {
+          const on = selected.has(item.toLowerCase());
+          return (
+            <button
+              key={item}
+              type="button"
+              onClick={() => (on ? remove(item) : add(item))}
+              className={cn(
+                "rounded-full border px-2.5 py-1 text-xs",
+                on ? "border-brand bg-brand text-on-brand" : "border-border bg-surface hover:bg-surface-2"
+              )}
+            >
+              {item}
+            </button>
+          );
+        })}
+      </div>
+    </Field>
+  );
+}
+
 export function ProductFormModal({ editing, onClose, onSaved }) {
   const { t } = useI18n();
   const role = useAuthStore((s) => s.user?.role);
   const products = useDataStore((s) => s.products);
   const categories = useDataStore((s) => s.categories);
   const showCost = canViewCostPrice(role);
+  const fileRef = useRef(null);
+  const [colors, setColors] = useState([]);
+  const [sizes, setSizes] = useState([]);
+  const [images, setImages] = useState([]);
+  const [colorError, setColorError] = useState("");
+  const [sizeError, setSizeError] = useState("");
   const form = useForm({
     resolver: zodResolver(productSchema),
     defaultValues: empty,
@@ -48,13 +161,42 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
     if (!editing) return;
     if (editing === "new") {
       form.reset(empty);
+      setColors([]);
+      setSizes([]);
+      setImages([]);
+      setColorError("");
+      setSizeError("");
       return;
     }
     const current = productService.get(editing);
     form.reset(current ?? empty);
+    setColors(splitList(current?.color, current?.colors));
+    setSizes(splitList(current?.size, current?.sizes));
+    const uploaded = [...(current?.images ?? [])];
+    if (current?.image && !uploaded.includes(current.image)) uploaded.unshift(current.image);
+    setImages(uploaded.filter((src) => src && !String(src).startsWith("/products/")));
+    setColorError("");
+    setSizeError("");
   }, [editing, form, products]);
 
+  const colorSuggestions = useMemo(
+    () => uniqueLabels([...COLOR_PRESETS, ...products.flatMap((product) => splitList(product.color, product.colors)), ...colors]),
+    [products, colors]
+  );
+  const sizeSuggestions = useMemo(
+    () => uniqueLabels([...SIZE_PRESETS, ...products.flatMap((product) => splitList(product.size, product.sizes)), ...sizes]),
+    [products, sizes]
+  );
+
   const onSubmit = (values) => {
+    if (!colors.length) {
+      setColorError(t("products.needColor"));
+      return;
+    }
+    if (!sizes.length) {
+      setSizeError(t("products.needSize"));
+      return;
+    }
     const taken = products.some(
       (p) =>
         p.articleNumber.toLowerCase() === values.articleNumber.toLowerCase() &&
@@ -64,11 +206,38 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
       toast.error(t("validation.articleTaken"));
       return;
     }
+    const payload = {
+      ...values,
+      color: colors.join(", "),
+      size: sizes.join(", "),
+      colors,
+      sizes,
+      images,
+      image: images[0] ?? null,
+    };
     const saved =
-      editing === "new" ? productService.create(values) : productService.update(editing, values);
+      editing === "new" ? productService.create(payload) : productService.update(editing, payload);
     toast.success(editing === "new" ? t("products.created") : t("products.updated"));
     onClose?.();
     onSaved?.(saved);
+  };
+
+  const addFiles = async (fileList) => {
+    const files = [...(fileList ?? [])].filter((file) => file.type.startsWith("image/"));
+    if (!files.length) {
+      toast.error(t("products.imageFailed"));
+      return;
+    }
+    const room = MAX_IMAGES - images.length;
+    const next = [];
+    for (const file of files.slice(0, room)) {
+      try {
+        next.push(await compressImage(file));
+      } catch {
+        toast.error(t("products.imageFailed"));
+      }
+    }
+    if (next.length) setImages((current) => [...current, ...next].slice(0, MAX_IMAGES));
   };
 
   return (
@@ -84,8 +253,6 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
           ["articleNumber", "products.article"],
           ["barcode", "products.barcode"],
           ["brand", "products.brand"],
-          ["color", "products.color"],
-          ["size", "products.size"],
         ].map(([name, label]) => (
           <Field
             key={name}
@@ -95,6 +262,34 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
             <Input {...form.register(name)} />
           </Field>
         ))}
+        <MultiValueField
+          label={t("products.color")}
+          hint={t("products.colorsHint")}
+          placeholder={t("products.colorPlaceholder")}
+          addLabel={t("products.addValue")}
+          values={colors}
+          suggestions={colorSuggestions}
+          error={colorError}
+          onChange={(next) => {
+            setColors(next);
+            setColorError("");
+            form.setValue("color", next[0] || "Black");
+          }}
+        />
+        <MultiValueField
+          label={t("products.size")}
+          hint={t("products.sizesHint")}
+          placeholder={t("products.sizePlaceholder")}
+          addLabel={t("products.addValue")}
+          values={sizes}
+          suggestions={sizeSuggestions}
+          error={sizeError}
+          onChange={(next) => {
+            setSizes(next);
+            setSizeError("");
+            form.setValue("size", next[0] || "M");
+          }}
+        />
         <Field label={t("products.category")}>
           <Select {...form.register("categoryId")}>
             {categories.map((c) => (
@@ -123,6 +318,41 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
         </Field>
         <Field label={t("products.threshold")}>
           <Input type="number" {...form.register("lowStockThreshold")} />
+        </Field>
+        <Field label={t("products.images")} className="sm:col-span-2">
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            multiple
+            className="sr-only"
+            onChange={(event) => {
+              addFiles(event.target.files);
+              event.target.value = "";
+            }}
+          />
+          <Button type="button" variant="outline" onClick={() => fileRef.current?.click()}>
+            <ImagePlus className="h-4 w-4" />
+            {t("products.addImages")}
+          </Button>
+          <p className="mt-1.5 text-[11px] text-muted">{t("products.imagesHint")}</p>
+          {images.length ? (
+            <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
+              {images.map((src, index) => (
+                <div key={`${index}-${src.slice(0, 24)}`} className="relative aspect-square overflow-hidden rounded-[10px] border border-border">
+                  <img src={src} alt="" className="h-full w-full object-cover" />
+                  <button
+                    type="button"
+                    aria-label={t("products.removeImage")}
+                    className="absolute end-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white"
+                    onClick={() => setImages((current) => current.filter((_, itemIndex) => itemIndex !== index))}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : null}
         </Field>
         <Field label={t("products.description")} className="sm:col-span-2">
           <Textarea className="sm:col-span-2" {...form.register("description")} />
