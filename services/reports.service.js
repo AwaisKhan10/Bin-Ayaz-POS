@@ -1,0 +1,344 @@
+import { cartTotals } from "@/lib/calculations";
+import { roundMoney } from "@/lib/currency";
+import { useDataStore } from "@/store/data.store";
+import { stockStatus } from "@/mock/products";
+import {
+  remainingQty,
+  saleNetTotal,
+  saleOriginalTotal,
+  saleRefundedTotal,
+  saleRemainingProfit,
+} from "@/lib/sales";
+import {
+  eachDayOfInterval,
+  eachMonthOfInterval,
+  endOfMonth,
+  format,
+  startOfMonth,
+  subDays,
+} from "date-fns";
+
+function inRange(date, from, to) {
+  const t = new Date(date).getTime();
+  return t >= new Date(from).getTime() && t <= new Date(to).getTime();
+}
+
+function inScopeSales(from, to) {
+  return useDataStore
+    .getState()
+    .sales.filter((s) => s.status !== "voided" && inRange(s.createdAt, from, to));
+}
+
+function withTotals(sale) {
+  const totals = cartTotals(sale.items, sale.orderDiscount, sale.taxPercent);
+  return {
+    ...sale,
+    ...totals,
+    originalTotal: saleOriginalTotal(sale.items),
+    refundedTotal: saleRefundedTotal(sale),
+    netTotal: saleNetTotal(sale, totals),
+    profit: saleRemainingProfit(sale.items),
+  };
+}
+
+export const reportsService = {
+  rangeSales(from, to) {
+    return inScopeSales(from, to).map(withTotals);
+  },
+
+  dashboard(from, to) {
+    const sales = this.rangeSales(from, to);
+    const products = useDataStore.getState().products;
+    const users = useDataStore.getState().users;
+    const categories = useDataStore.getState().categories;
+    const revenue = sales.reduce((s, x) => s + x.netTotal, 0);
+    const profit = sales.reduce((s, x) => s + x.profit, 0);
+    const returnsAmount = sales.reduce((s, x) => s + x.refundedTotal, 0);
+    const discountAmount = sales.reduce((s, x) => s + Math.max(0, (x.originalTotal || 0) - (x.taxable || 0)), 0);
+    const low = products.filter((p) => stockStatus(p) !== "in");
+
+    const productMap = new Map();
+    const categoryMap = new Map();
+    const cashierMap = new Map();
+    const salesmanMap = new Map();
+
+    for (const sale of sales) {
+      const cashier = users.find((u) => u.id === sale.cashierId);
+      cashierMap.set(sale.cashierId, {
+        name: cashier?.name ?? "—",
+        total: (cashierMap.get(sale.cashierId)?.total ?? 0) + sale.netTotal,
+      });
+      if (sale.salesmanId) {
+        const salesman = users.find((u) => u.id === sale.salesmanId);
+        salesmanMap.set(sale.salesmanId, {
+          name: salesman?.name ?? "—",
+          total: (salesmanMap.get(sale.salesmanId)?.total ?? 0) + sale.netTotal,
+        });
+      }
+      for (const item of sale.items) {
+        const product = products.find((p) => p.id === item.productId);
+        const remaining = remainingQty(item);
+        if (!remaining) continue;
+        const lineTotal = (item.unitPrice * remaining);
+        const key = item.productId;
+        const prev = productMap.get(key) ?? {
+          id: item.productId,
+          name: item.name,
+          articleNumber: item.articleNumber,
+          qty: 0,
+          total: 0,
+        };
+        prev.qty += remaining;
+        prev.total += lineTotal;
+        productMap.set(key, prev);
+        const catId = product?.categoryId ?? "unknown";
+        const cat = categories.find((c) => c.id === catId);
+        const cprev = categoryMap.get(catId) ?? { name: cat?.name ?? "Other", total: 0 };
+        cprev.total += lineTotal;
+        categoryMap.set(catId, cprev);
+      }
+    }
+
+    return {
+      revenue,
+      profit,
+      tickets: sales.length,
+      units: sales.reduce(
+        (s, x) => s + (x.items ?? []).reduce((sum, item) => sum + remainingQty(item), 0),
+        0
+      ),
+      returnsAmount,
+      discountAmount,
+      productCount: products.length,
+      lowStockCount: low.filter((p) => stockStatus(p) === "low").length,
+      outCount: low.filter((p) => stockStatus(p) === "out").length,
+      stockValue: products.reduce((s, p) => s + p.costPrice * p.stock, 0),
+      retailValue: products.reduce((s, p) => s + p.salePrice * p.stock, 0),
+      topProducts: [...productMap.values()].sort((a, b) => b.qty - a.qty).slice(0, 8),
+      byCategory: [...categoryMap.values()].sort((a, b) => b.total - a.total),
+      byCashier: [...cashierMap.values()].sort((a, b) => b.total - a.total),
+      bySalesman: [...salesmanMap.values()].sort((a, b) => b.total - a.total),
+      lowStock: products
+        .map((p) => ({ ...p, stockStatus: stockStatus(p) }))
+        .filter((p) => p.stockStatus !== "in")
+        .sort((a, b) => a.stock - b.stock),
+      sales,
+    };
+  },
+
+  dailySeries(days = 14) {
+    const end = new Date();
+    const start = subDays(end, days - 1);
+    start.setHours(0, 0, 0, 0);
+    const sales = this.rangeSales(start.toISOString(), end.toISOString());
+    return eachDayOfInterval({ start, end }).map((day) => {
+      const key = format(day, "yyyy-MM-dd");
+      const daySales = sales.filter((s) => format(new Date(s.createdAt), "yyyy-MM-dd") === key);
+      return {
+        label: format(day, "dd MMM"),
+        date: key,
+        sales: daySales.reduce((s, x) => s + x.netTotal, 0),
+        profit: daySales.reduce((s, x) => s + x.profit, 0),
+        tickets: daySales.length,
+      };
+    });
+  },
+
+  monthlySeries() {
+    const end = new Date();
+    const start = startOfMonth(subDays(end, 210));
+    const sales = this.rangeSales(start.toISOString(), end.toISOString());
+    return eachMonthOfInterval({ start, end }).map((month) => {
+      const key = format(month, "yyyy-MM");
+      const monthSales = sales.filter((s) => format(new Date(s.createdAt), "yyyy-MM") === key);
+      return {
+        label: format(month, "MMM"),
+        date: key,
+        sales: monthSales.reduce((s, x) => s + x.netTotal, 0),
+        profit: monthSales.reduce((s, x) => s + x.profit, 0),
+        tickets: monthSales.length,
+      };
+    });
+  },
+
+  productWise(from, to) {
+    const sales = this.rangeSales(from, to);
+    const map = new Map();
+    for (const sale of sales) {
+      for (const item of sale.items) {
+        const remaining = remainingQty(item);
+        if (!remaining) continue;
+        const prev = map.get(item.productId) ?? {
+          name: item.name,
+          articleNumber: item.articleNumber,
+          qty: 0,
+          revenue: 0,
+          profit: 0,
+        };
+        const lineRevenue = item.unitPrice * remaining;
+        prev.qty += remaining;
+        prev.revenue += lineRevenue;
+        prev.profit += (item.unitPrice - item.costPrice) * remaining;
+        map.set(item.productId, prev);
+      }
+    }
+    return [...map.values()].sort((a, b) => b.revenue - a.revenue);
+  },
+
+  returns(from, to) {
+    const users = useDataStore.getState().users;
+    return useDataStore
+      .getState()
+      .sales.filter((sale) => sale.status !== "voided")
+      .flatMap((sale) =>
+        (sale.returns ?? [])
+          .filter((entry) => inRange(entry.createdAt, from, to))
+          .map((entry) => ({
+            ...entry,
+            invoiceNumber: sale.invoiceNumber,
+            saleId: sale.id,
+            paymentMethod: sale.paymentMethod,
+            salesman: users.find((u) => u.id === sale.salesmanId)?.name ?? sale.salesmanName ?? "—",
+            cashier: users.find((u) => u.id === entry.cashierId)?.name ?? entry.cashierName ?? "—",
+          }))
+      );
+  },
+
+  returnLines({ from, to, query = "", paymentMethod = "all" } = {}) {
+    const users = useDataStore.getState().users;
+    const q = String(query || "").trim().toLowerCase();
+    const lines = [];
+
+    for (const sale of useDataStore.getState().sales) {
+      if (sale.status === "voided") continue;
+      if (paymentMethod !== "all" && sale.paymentMethod !== paymentMethod) continue;
+      const salesman = users.find((u) => u.id === sale.salesmanId);
+      for (const entry of sale.returns ?? []) {
+        const day = format(new Date(entry.createdAt), "yyyy-MM-dd");
+        if (from && day < from) continue;
+        if (to && day > to) continue;
+        const cashier = users.find((u) => u.id === entry.cashierId);
+        for (const item of entry.items ?? []) {
+          const row = {
+            id: `${entry.id}-${item.productId}`,
+            returnId: entry.id,
+            createdAt: entry.createdAt,
+            invoiceNumber: sale.invoiceNumber,
+            saleId: sale.id,
+            paymentMethod: sale.paymentMethod,
+            cashier: cashier?.name ?? entry.cashierName ?? "—",
+            salesman: salesman?.name ?? sale.salesmanName ?? "—",
+            reason: entry.reason || "",
+            productId: item.productId,
+            name: item.name,
+            articleNumber: item.articleNumber,
+            quantity: Number(item.quantity) || 0,
+            refundAmount: Number(item.refundAmount) || 0,
+          };
+          if (q) {
+            const hay = [row.name, row.articleNumber, row.invoiceNumber, row.reason, row.cashier, row.salesman]
+              .join(" ")
+              .toLowerCase();
+            if (!hay.includes(q)) continue;
+          }
+          lines.push(row);
+        }
+      }
+    }
+
+    lines.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    return lines;
+  },
+
+  summarizeReturns(lines) {
+    const methods = ["cash", "card", "jazzcash", "easypaisa"];
+    const byPayment = Object.fromEntries(methods.map((method) => [method, { payments: 0, qty: 0, refund: 0 }]));
+    const seenReturns = new Set();
+    const seenByPayment = new Set();
+    const productMap = new Map();
+    let qty = 0;
+    let refund = 0;
+
+    for (const line of lines) {
+      qty += line.quantity;
+      refund += line.refundAmount;
+      if (!byPayment[line.paymentMethod]) {
+        byPayment[line.paymentMethod] = { payments: 0, qty: 0, refund: 0 };
+      }
+      const pay = byPayment[line.paymentMethod];
+      pay.qty += line.quantity;
+      pay.refund += line.refundAmount;
+      seenReturns.add(line.returnId);
+      const payKey = `${line.paymentMethod}:${line.returnId}`;
+      if (!seenByPayment.has(payKey)) {
+        seenByPayment.add(payKey);
+        pay.payments += 1;
+      }
+      const prev = productMap.get(line.productId) ?? {
+        productId: line.productId,
+        name: line.name,
+        articleNumber: line.articleNumber,
+        qty: 0,
+        refund: 0,
+        returnIds: new Set(),
+      };
+      prev.qty += line.quantity;
+      prev.refund += line.refundAmount;
+      prev.returnIds.add(line.returnId);
+      productMap.set(line.productId, prev);
+    }
+
+    const products = [...productMap.values()]
+      .map((product) => ({
+        productId: product.productId,
+        name: product.name,
+        articleNumber: product.articleNumber,
+        qty: product.qty,
+        refund: roundMoney(product.refund),
+        payments: product.returnIds.size,
+      }))
+      .sort((a, b) => b.qty - a.qty || b.refund - a.refund);
+
+    return {
+      qty,
+      refund: roundMoney(refund),
+      payments: seenReturns.size,
+      productsCount: products.length,
+      byPayment,
+      products,
+    };
+  },
+
+  discounts(from, to) {
+    const users = useDataStore.getState().users;
+    return this.rangeSales(from, to)
+      .map((sale) => ({
+        ...sale,
+        cashierName: users.find((u) => u.id === sale.cashierId)?.name ?? sale.cashierName ?? "—",
+        salesmanName: users.find((u) => u.id === sale.salesmanId)?.name ?? sale.salesmanName ?? "—",
+        difference: Math.max(0, (sale.originalTotal || 0) - (sale.taxable || 0)),
+      }))
+      .filter((sale) => sale.difference > 0)
+      .sort((a, b) => b.difference - a.difference);
+  },
+
+  inventoryReport() {
+    const products = useDataStore.getState().products;
+    const categories = useDataStore.getState().categories;
+    return products.map((p) => ({
+      ...p,
+      category: categories.find((c) => c.id === p.categoryId)?.name ?? "—",
+      stockStatus: stockStatus(p),
+      costValue: p.costPrice * p.stock,
+      retailValue: p.salePrice * p.stock,
+    }));
+  },
+
+  monthBounds() {
+    const now = new Date();
+    return {
+      from: startOfMonth(now).toISOString(),
+      to: endOfMonth(now).toISOString(),
+    };
+  },
+};

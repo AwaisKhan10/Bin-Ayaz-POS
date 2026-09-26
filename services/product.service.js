@@ -1,0 +1,93 @@
+import { uniqueId } from "@/lib/utils";
+import { useAuthStore } from "@/store/auth.store";
+import { useDataStore } from "@/store/data.store";
+import { stockStatus } from "@/mock/products";
+
+export const productService = {
+  list({ query = "", categoryId = "all", status = "all" } = {}) {
+    let items = useDataStore.getState().products;
+    if (categoryId !== "all") items = items.filter((p) => p.categoryId === categoryId);
+    if (status !== "all") items = items.filter((p) => p.status === status);
+    if (query) {
+      const q = query.toLowerCase();
+      items = items.filter((p) =>
+        [p.name, p.articleNumber, p.barcode, p.color, p.size, p.brand]
+          .join(" ")
+          .toLowerCase()
+          .includes(q)
+      );
+    }
+    return items;
+  },
+
+  get(id) {
+    return useDataStore.getState().products.find((p) => p.id === id) ?? null;
+  },
+
+  findByArticle(query) {
+    return useDataStore.getState().getProductByArticle(query);
+  },
+
+  search(query) {
+    return useDataStore.getState().searchProducts(query);
+  },
+
+  categories() {
+    return useDataStore.getState().categories;
+  },
+
+  create(payload) {
+    const product = {
+      ...payload,
+      id: uniqueId("prd"),
+      image: payload.image ?? null,
+      updatedAt: new Date().toISOString(),
+    };
+    useDataStore.getState().upsertProduct(product);
+    const user = useAuthStore.getState().user;
+    useDataStore.getState().logActivity({
+      userId: user?.id,
+      action: "product_created",
+      description: `Created product ${product.name} (${product.articleNumber}).`,
+    });
+    return product;
+  },
+
+  update(id, payload) {
+    const current = this.get(id);
+    if (!current) return null;
+    const next = { ...current, ...payload, id, updatedAt: new Date().toISOString() };
+    useDataStore.getState().upsertProduct(next);
+    const user = useAuthStore.getState().user;
+    const priceChanged = payload.salePrice !== undefined && payload.salePrice !== current.salePrice;
+    useDataStore.getState().logActivity({
+      userId: user?.id,
+      action: priceChanged ? "price_changed" : "product_edited",
+      description: priceChanged
+        ? `Sale price of ${next.name} updated to ${next.salePrice}.`
+        : `Updated product ${next.name}.`,
+    });
+    return next;
+  },
+
+  remove(id) {
+    const current = this.get(id);
+    if (!current) return;
+    useDataStore.getState().removeProduct(id);
+    const user = useAuthStore.getState().user;
+    useDataStore.getState().logActivity({
+      userId: user?.id,
+      action: "product_deleted",
+      description: `Deleted product ${current.name} (${current.articleNumber}).`,
+    });
+  },
+
+  withStatus(product) {
+    return { ...product, stockStatus: stockStatus(product) };
+  },
+
+  variants(product) {
+    if (!product) return [];
+    return this.list().filter((item) => item.name === product.name);
+  },
+};

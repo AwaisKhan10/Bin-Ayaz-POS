@@ -1,0 +1,555 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import {
+  Ban,
+  Pause,
+  Printer,
+  ScanLine,
+  ShoppingBag,
+  Trash2,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge, StockBadge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ConfirmDialog, Modal } from "@/components/ui/modal";
+import { InvoicePreview } from "@/features/pos/invoice-preview";
+import { SalesmanPicker } from "@/features/pos/salesman-picker";
+import { useI18n } from "@/i18n/provider";
+import { useAuthStore } from "@/store/auth.store";
+import { useCartStore } from "@/store/cart.store";
+import { useDataStore } from "@/store/data.store";
+import { useSettingsStore } from "@/store/settings.store";
+import { productService } from "@/services/product.service";
+import { salesService } from "@/services/sales.service";
+import { ROLES } from "@/constants/roles";
+import {
+  canApplyDiscount,
+  canEditPrice,
+  canViewCostPrice,
+  canViewProfit,
+  maxDiscountPercent,
+} from "@/lib/permissions";
+import {
+  cartTotals,
+  changeDue,
+  itemFinalAmount,
+  itemProfit,
+  itemSubtotal,
+} from "@/lib/calculations";
+import { formatMoney } from "@/lib/currency";
+import { stockStatus } from "@/mock/products";
+import { useBarcodeBuffer, useDebouncedValue } from "@/hooks/use-barcode";
+import { cn } from "@/lib/utils";
+import { ProductThumb } from "@/components/products/product-thumb";
+
+export function PosScreen() {
+  const { t } = useI18n();
+  const user = useAuthStore((s) => s.user);
+  const role = user?.role;
+  const products = useDataStore((s) => s.products);
+  const categories = useDataStore((s) => s.categories);
+  const settings = useSettingsStore((s) => s.settings);
+  const items = useCartStore((s) => s.items);
+  const orderDiscount = useCartStore((s) => s.orderDiscount);
+  const paymentMethod = useCartStore((s) => s.paymentMethod);
+  const cashReceived = useCartStore((s) => s.cashReceived);
+  const salesmanId = useCartStore((s) => s.salesmanId);
+  const held = useCartStore((s) => s.held);
+  const searchRef = useRef(null);
+  const [query, setQuery] = useState("");
+  const [categoryId, setCategoryId] = useState("all");
+  const [scanning, setScanning] = useState(false);
+  const [clearOpen, setClearOpen] = useState(false);
+  const [invoiceSale, setInvoiceSale] = useState(null);
+  const [invoiceStyle, setInvoiceStyle] = useState(settings.defaultReceiptStyle);
+  const debounced = useDebouncedValue(query, 80);
+  const currency = settings.currency;
+
+  useEffect(() => {
+    if (role === ROLES.SALESMAN && user?.id && !useCartStore.getState().salesmanId) {
+      useCartStore.getState().setSalesmanId(user.id);
+    }
+  }, [role, user?.id]);
+
+  const totals = useMemo(
+    () => cartTotals(items, orderDiscount, settings.taxPercent),
+    [items, orderDiscount, settings.taxPercent]
+  );
+  const change = changeDue(totals.grandTotal, cashReceived);
+  const profitVisible = canViewProfit(role);
+  const costVisible = canViewCostPrice(role);
+  const ticketProfit = items.reduce(
+    (sum, item) => sum + itemProfit(item.unitPrice, item.costPrice, item.quantity, item.discount),
+    0
+  );
+
+  const results = useMemo(() => {
+    let list = products.filter((p) => p.status === "active");
+    if (categoryId !== "all") list = list.filter((p) => p.categoryId === categoryId);
+    if (debounced.trim()) {
+      const q = debounced.trim().toLowerCase();
+      list = list.filter((p) =>
+        [p.name, p.articleNumber, p.barcode, p.color, p.size].join(" ").toLowerCase().includes(q)
+      );
+    }
+    return list.slice(0, 24);
+  }, [products, categoryId, debounced]);
+
+  const addByQuery = useCallback(
+    (raw) => {
+      const product =
+        productService.findByArticle(raw) ||
+        productService.search(raw).find(
+          (p) =>
+            p.articleNumber.toLowerCase() === String(raw).trim().toLowerCase() ||
+            p.barcode === String(raw).trim()
+        ) ||
+        productService.search(raw)[0];
+      if (!product) {
+        toast.error(t("pos.noMatch"));
+        return;
+      }
+      if (product.stock <= 0 && !settings.allowNegativeStock) {
+        toast.error(t("pos.outOfStock"));
+        return;
+      }
+      useCartStore.getState().addProduct(product, role);
+      toast.success(`${product.name} · ${product.articleNumber}`);
+      setQuery("");
+    },
+    [role, settings.allowNegativeStock, t]
+  );
+
+  useBarcodeBuffer((code) => addByQuery(code), true);
+
+  const complete = useCallback(() => {
+    const state = useCartStore.getState();
+    const cartItems = state.items;
+    const totalsNow = cartTotals(cartItems, state.orderDiscount, settings.taxPercent);
+    if (!cartItems.length) {
+      toast.error(t("pos.needItems"));
+      return;
+    }
+    if (!state.salesmanId) {
+      toast.error(t("pos.needSalesman"));
+      return;
+    }
+    if (state.paymentMethod === "cash" && Number(state.cashReceived) < totalsNow.grandTotal) {
+      toast.error(t("pos.needCash"));
+      return;
+    }
+    const sale = salesService.complete({
+      items: cartItems,
+      orderDiscount: state.orderDiscount,
+      paymentMethod: state.paymentMethod,
+      cashReceived: state.cashReceived,
+      salesmanId: state.salesmanId,
+      taxPercent: settings.taxPercent,
+    });
+    useCartStore.getState().clearCart();
+    useCartStore.getState().setLastCompleted(sale.id);
+    toast.success(`${t("pos.completed")} · ${sale.invoiceNumber}`);
+    setInvoiceSale(sale);
+  }, [settings.taxPercent, t]);
+
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key === "F2") {
+        event.preventDefault();
+        searchRef.current?.focus();
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+        event.preventDefault();
+        complete();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [complete]);
+
+  return (
+    <div className="grid gap-4 xl:h-[calc(100dvh-6.75rem)] xl:grid-cols-[minmax(0,1fr)_380px] xl:overflow-hidden">
+      <section className="flex min-h-0 flex-col">
+        <div className="mb-3 flex shrink-0 flex-wrap items-center gap-2">
+          <div className="relative min-w-[240px] flex-1">
+            <Input
+              ref={searchRef}
+              autoFocus
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t("pos.searchPlaceholder")}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addByQuery(query || results[0]?.articleNumber);
+                }
+                if (e.key === "Escape") setQuery("");
+              }}
+            />
+          </div>
+          <Button
+            variant={scanning ? "primary" : "secondary"}
+            onClick={() => {
+              setScanning(true);
+              searchRef.current?.focus();
+              toast.message(t("pos.scanning"));
+            }}
+          >
+            <ScanLine className="h-4 w-4" />
+            {t("pos.scan")}
+          </Button>
+        </div>
+        <div className="mb-3 flex shrink-0 gap-2 overflow-auto pb-1">
+          <button
+            className={cn(
+              "shrink-0 rounded-full border px-3 py-1 text-xs",
+              categoryId === "all" ? "border-brand bg-brand text-on-brand" : "border-border"
+            )}
+            onClick={() => setCategoryId("all")}
+          >
+            {t("common.all")}
+          </button>
+          {categories.map((c) => (
+            <button
+              key={c.id}
+              className={cn(
+                "shrink-0 rounded-full border px-3 py-1 text-xs",
+                categoryId === c.id ? "border-brand bg-brand text-on-brand" : "border-border"
+              )}
+              onClick={() => setCategoryId(c.id)}
+            >
+              {c.name}
+            </button>
+          ))}
+        </div>
+        <div className="min-h-0 flex-1 overflow-auto pr-1">
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-3 2xl:grid-cols-4">
+          {results.map((p) => {
+            const status = stockStatus(p);
+            return (
+              <button
+                key={p.id}
+                className="card-surface overflow-hidden p-0 text-start hover:border-brand"
+                onClick={() => addByQuery(p.articleNumber)}
+              >
+                <ProductThumb product={p} className="aspect-[4/5] max-h-52 w-full" sizes="280px" />
+                <div className="p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-sm font-semibold leading-tight">{p.name}</p>
+                    <StockBadge
+                      status={status}
+                      labels={{ in: t("inventory.in"), low: t("inventory.low"), out: t("inventory.out") }}
+                    />
+                  </div>
+                  <p className="mt-1 font-mono text-xs text-muted">{p.articleNumber}</p>
+                  <p className="mt-1 text-xs text-secondary">
+                    {p.color} · {p.size}
+                  </p>
+                  <div className="mt-3 flex items-end justify-between">
+                    <p className="font-display text-lg">{formatMoney(p.salePrice, currency)}</p>
+                    <p className="text-xs text-muted">
+                      {t("pos.stock")} {p.stock}
+                    </p>
+                  </div>
+                  {costVisible ? (
+                    <p className="mt-1 text-[11px] text-muted">
+                      {t("pos.cost")} {formatMoney(p.costPrice, currency)}
+                    </p>
+                  ) : null}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+        {!results.length ? (
+          <EmptyState className="mt-4" icon={ShoppingBag} title={t("pos.noMatch")} />
+        ) : null}
+        </div>
+        <p className="mt-2 shrink-0 text-[11px] text-muted">{t("pos.shortcuts")}</p>
+      </section>
+
+      <aside className="card-surface flex min-h-0 flex-col overflow-hidden p-0">
+        <div className="shrink-0 border-b border-border px-4 py-3">
+          <div className="mb-3 flex items-center justify-between">
+            <div>
+              <p className="font-display tracking-wide">{t("pos.cart")}</p>
+              <p className="text-xs text-muted">
+                {t("pos.cashier")}: {user?.name}
+              </p>
+            </div>
+            <Badge tone="brand">{totals.totalQuantity}</Badge>
+          </div>
+          <SalesmanPicker
+            value={salesmanId}
+            onChange={(id) => useCartStore.getState().setSalesmanId(id)}
+          />
+        </div>
+        <div className="min-h-0 flex-1 space-y-2 overflow-auto p-3">
+          {!items.length ? (
+            <EmptyState className="py-8" icon={ShoppingBag} title={t("pos.emptyCart")} />
+          ) : (
+            items.map((item) => (
+              <div key={item.id} className="rounded-[10px] border border-border p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold">{item.name}</p>
+                    <p className="font-mono text-[11px] text-muted">{item.articleNumber}</p>
+                    <p className="text-[11px] text-secondary">
+                      {item.color} · {item.size}
+                    </p>
+                  </div>
+                  <button
+                    className="text-error"
+                    onClick={() => useCartStore.getState().removeItem(item.id)}
+                    aria-label={t("pos.remove")}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="mt-2 grid grid-cols-3 gap-2">
+                  <div>
+                    <p className="text-[10px] uppercase text-muted">{t("pos.sellingPrice")}</p>
+                    <Input
+                      type="number"
+                      value={item.unitPrice}
+                      disabled={!canEditPrice(role)}
+                      onChange={(e) =>
+                        useCartStore.getState().setUnitPrice(item.id, e.target.value)
+                      }
+                      className="h-8"
+                    />
+                    {item.originalPrice != null && item.originalPrice !== item.unitPrice ? (
+                      <p className="mt-1 text-[10px] text-muted line-through">
+                        {t("pos.originalPrice")} {formatMoney(item.originalPrice, currency)}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div>
+                    <p className="text-[10px] uppercase text-muted">{t("pos.qty")}</p>
+                    <Input
+                      type="number"
+                      min={1}
+                      value={item.quantity}
+                      onChange={(e) =>
+                        useCartStore.getState().setQuantity(item.id, e.target.value)
+                      }
+                      className="h-8"
+                    />
+                  </div>
+                  <div>
+                    <p className="text-[10px] uppercase text-muted">{t("pos.discount")} %</p>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={maxDiscountPercent(role)}
+                      disabled={!canApplyDiscount(role)}
+                      value={item.discount.type === "percent" ? item.discount.value : 0}
+                      onChange={(e) =>
+                        useCartStore.getState().setLineDiscount(
+                          item.id,
+                          { type: "percent", value: Number(e.target.value) || 0 },
+                          role
+                        )
+                      }
+                      className="h-8"
+                    />
+                  </div>
+                </div>
+                <div className="mt-2 flex justify-between text-xs">
+                  <span className="text-muted">
+                    {t("pos.subtotal")} {formatMoney(itemSubtotal(item.unitPrice, item.quantity), currency)}
+                  </span>
+                  <span className="font-semibold">
+                    {formatMoney(itemFinalAmount(item.unitPrice, item.quantity, item.discount), currency)}
+                  </span>
+                </div>
+                {profitVisible ? (
+                  <p className="mt-1 text-[11px] text-success">
+                    {t("pos.profit")}{" "}
+                    {formatMoney(
+                      itemProfit(item.unitPrice, item.costPrice, item.quantity, item.discount),
+                      currency
+                    )}
+                  </p>
+                ) : null}
+              </div>
+            ))
+          )}
+        </div>
+        <div className="shrink-0 border-t border-border">
+          <div className="max-h-[38vh] space-y-2 overflow-auto p-3 pb-2">
+            {canApplyDiscount(role) ? (
+              <div>
+                <p className="mb-1 text-[11px] uppercase text-muted">
+                  {t("pos.orderDiscount")} %
+                </p>
+                <Input
+                  type="number"
+                  min={0}
+                  max={maxDiscountPercent(role)}
+                  value={orderDiscount.type === "percent" ? orderDiscount.value : 0}
+                  onChange={(e) =>
+                    useCartStore.getState().setOrderDiscount({
+                      type: "percent",
+                      value: Math.min(maxDiscountPercent(role), Number(e.target.value) || 0),
+                    })
+                  }
+                />
+              </div>
+            ) : null}
+            <div className="space-y-0.5 text-sm">
+              <div className="flex justify-between">
+                <span className="text-secondary">{t("pos.subtotal")}</span>
+                <span>{formatMoney(totals.itemsSubtotal, currency)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-secondary">{t("pos.discount")}</span>
+                <span>-{formatMoney(totals.totalDiscount, currency)}</span>
+              </div>
+              {totals.tax > 0 ? (
+                <div className="flex justify-between">
+                  <span className="text-secondary">{t("pos.tax")}</span>
+                  <span>{formatMoney(totals.tax, currency)}</span>
+                </div>
+              ) : null}
+              <div className="flex justify-between font-display text-xl">
+                <span>{t("pos.grandTotal")}</span>
+                <span>{formatMoney(totals.grandTotal, currency)}</span>
+              </div>
+              {profitVisible ? (
+                <div className="flex justify-between text-success">
+                  <span>{t("pos.profit")}</span>
+                  <span>{formatMoney(ticketProfit - totals.orderDiscountAmount, currency)}</span>
+                </div>
+              ) : null}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {["cash", "card", "jazzcash", "easypaisa"].map((method) => (
+                <button
+                  key={method}
+                  className={cn(
+                    "rounded-lg border px-2 py-2 text-xs",
+                    paymentMethod === method ? "border-brand bg-brand text-on-brand" : "border-border"
+                  )}
+                  onClick={() => useCartStore.getState().setPaymentMethod(method)}
+                >
+                  {t(`pos.${method}`)}
+                </button>
+              ))}
+            </div>
+            {paymentMethod === "cash" ? (
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <p className="mb-1 text-[11px] uppercase text-muted">{t("pos.cashReceived")}</p>
+                  <Input
+                    type="number"
+                    value={cashReceived}
+                    onChange={(e) => useCartStore.getState().setCashReceived(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <p className="mb-1 text-[11px] uppercase text-muted">{t("pos.change")}</p>
+                  <div className="flex h-10 items-center rounded-[10px] border border-border px-3 text-sm font-semibold">
+                    {formatMoney(change, currency)}
+                  </div>
+                </div>
+              </div>
+            ) : null}
+            {held.length ? (
+              <div className="rounded-lg bg-surface-2 p-2">
+                <p className="mb-1 text-[11px] uppercase text-muted">{t("pos.held")}</p>
+                {held.map((ticket) => (
+                  <button
+                    key={ticket.id}
+                    className="mb-1 flex w-full justify-between text-xs"
+                    onClick={() => useCartStore.getState().restoreHeld(ticket.id)}
+                  >
+                    <span>{ticket.items.length} items</span>
+                    <span className="text-brand">{t("pos.restore")}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          <div className="space-y-2 border-t border-border p-3 pt-2">
+            <Button className="h-11 w-full" onClick={complete}>
+              {t("pos.complete")}
+            </Button>
+            <div className="grid grid-cols-3 gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                className="px-2"
+                onClick={() => invoiceSale && setInvoiceSale(invoiceSale)}
+                disabled={!invoiceSale}
+              >
+                <Printer className="h-4 w-4" />
+                {t("common.print")}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="px-2"
+                onClick={() => {
+                  useCartStore.getState().holdCurrent();
+                  toast.message(t("pos.holdSale"));
+                }}
+              >
+                <Pause className="h-4 w-4" />
+                {t("common.hold")}
+              </Button>
+              <Button size="sm" variant="outline" className="px-2" onClick={() => setClearOpen(true)}>
+                <Ban className="h-4 w-4" />
+                {t("common.clear")}
+              </Button>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <ConfirmDialog
+        open={clearOpen}
+        onOpenChange={setClearOpen}
+        title={t("pos.confirmClear")}
+        body={t("pos.confirmClearBody")}
+        confirmLabel={t("pos.clearCart")}
+        danger
+        onConfirm={() => useCartStore.getState().clearCart()}
+      />
+
+      <Modal
+        wide
+        open={Boolean(invoiceSale)}
+        onOpenChange={(open) => !open && setInvoiceSale(null)}
+        title={t("pos.invoice")}
+      >
+        {invoiceSale ? (
+          <>
+            <div className="no-print mb-3 flex gap-2">
+              <Button
+                variant={invoiceStyle === "thermal" ? "primary" : "outline"}
+                onClick={() => setInvoiceStyle("thermal")}
+              >
+                {t("invoice.thermal")}
+              </Button>
+              <Button
+                variant={invoiceStyle === "a4" ? "primary" : "outline"}
+                onClick={() => setInvoiceStyle("a4")}
+              >
+                {t("invoice.a4")}
+              </Button>
+            </div>
+            <InvoicePreview
+              sale={invoiceSale}
+              style={invoiceStyle}
+              onPrint={() => window.print()}
+            />
+          </>
+        ) : null}
+      </Modal>
+    </div>
+  );
+}
