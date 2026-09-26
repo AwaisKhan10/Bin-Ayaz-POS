@@ -60,7 +60,7 @@ export const salesService = {
     return sale ? store.enrichSale(sale) : null;
   },
 
-  complete({ items, orderDiscount, paymentMethod, cashReceived, salesmanId, taxPercent }) {
+  complete({ items, orderDiscount, paymentMethod, cashReceived, salesmanId, taxPercent, showOriginalPrice }) {
     const settings = useSettingsStore.getState().settings;
     const cashier = useAuthStore.getState().user;
     const salesman = useDataStore.getState().users.find((u) => u.id === salesmanId) ?? null;
@@ -79,6 +79,7 @@ export const salesService = {
       taxPercent: taxPercent ?? settings.taxPercent,
       orderDiscount,
       cashReceived: paymentMethod === "cash" ? Number(cashReceived) || 0 : 0,
+      showOriginalPrice: Boolean(showOriginalPrice),
       returns: [],
       items: items.map((i) => ({
         productId: i.productId,

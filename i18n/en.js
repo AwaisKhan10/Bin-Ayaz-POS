@@ -180,6 +180,8 @@ export const en = {
     available: "Available",
     noMatch: "No product found for that article.",
     added: "Added to ticket",
+    addedNow: "Added",
+    showOriginalPrice: "Show original price on receipt",
     completed: "Sale completed",
     needCash: "Cash received is less than the total.",
     needItems: "Add at least one product.",

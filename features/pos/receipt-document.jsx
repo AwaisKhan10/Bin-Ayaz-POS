@@ -21,6 +21,7 @@ export function ReceiptDocument({ sale, style = "a4", id = "invoice-print" }) {
   const thermal = style === "thermal";
   const change = changeDue(sale.grandTotal, sale.cashReceived);
   const currency = settings.currency;
+  const showOriginal = sale.showOriginalPrice === true;
 
   if (thermal) {
     return (
@@ -67,9 +68,11 @@ export function ReceiptDocument({ sale, style = "a4", id = "invoice-print" }) {
             <div style={{ fontSize: 10, color: MUTED }}>
               {item.articleNumber} · {item.color} · {item.size}
             </div>
-            <div style={{ fontSize: 10, color: MUTED }}>
-              {t("sales.originalPrice")} {formatMoney(itemOriginalPrice(item), currency)} · {t("sales.sellingPrice")} {formatMoney(item.unitPrice, currency)}
-            </div>
+            {showOriginal ? (
+              <div style={{ fontSize: 10, color: MUTED }}>
+                {t("sales.originalPrice")} {formatMoney(itemOriginalPrice(item), currency)} · {t("sales.sellingPrice")} {formatMoney(item.unitPrice, currency)}
+              </div>
+            ) : null}
             <div style={{ display: "flex", justifyContent: "space-between" }}>
               <span>
                 {item.quantity} x {formatMoney(item.unitPrice, currency)}
@@ -198,14 +201,14 @@ export function ReceiptDocument({ sale, style = "a4", id = "invoice-print" }) {
               t("pos.product"),
               t("pos.article"),
               t("invoice.qty"),
-              t("sales.originalPrice"),
+              ...(showOriginal ? [t("sales.originalPrice")] : []),
               t("sales.sellingPrice"),
               t("invoice.amount"),
-            ].map((label, i) => (
+            ].map((label, i, labels) => (
               <th
                 key={label}
                 style={{
-                  textAlign: i === 5 ? "right" : "left",
+                  textAlign: i === labels.length - 1 ? "right" : "left",
                   borderTop: `1px solid ${INK}`,
                   borderBottom: `1px solid ${INK}`,
                   padding: "8px 6px",
@@ -229,9 +232,11 @@ export function ReceiptDocument({ sale, style = "a4", id = "invoice-print" }) {
               </td>
               <td style={{ padding: "10px 6px", borderBottom: `1px solid ${LINE}` }}>{item.articleNumber}</td>
               <td style={{ padding: "10px 6px", borderBottom: `1px solid ${LINE}` }}>{item.quantity}</td>
-              <td style={{ padding: "10px 6px", borderBottom: `1px solid ${LINE}` }}>
-                {formatMoney(itemOriginalPrice(item), currency)}
-              </td>
+              {showOriginal ? (
+                <td style={{ padding: "10px 6px", borderBottom: `1px solid ${LINE}` }}>
+                  {formatMoney(itemOriginalPrice(item), currency)}
+                </td>
+              ) : null}
               <td style={{ padding: "10px 6px", borderBottom: `1px solid ${LINE}` }}>
                 {formatMoney(item.unitPrice, currency)}
               </td>

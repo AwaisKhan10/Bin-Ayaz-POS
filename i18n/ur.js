@@ -180,6 +180,8 @@ export const ur = {
     available: "دستیاب",
     noMatch: "اس آرٹیکل کا پروڈکٹ نہیں ملا۔",
     added: "بل میں شامل ہو گیا",
+    addedNow: "شامل ہو گیا",
+    showOriginalPrice: "رسید پر اصل قیمت دکھائیں",
     completed: "سیل مکمل ہو گئی",
     needCash: "موصول نقد کل رقم سے کم ہے۔",
     needItems: "کم از کم ایک پروڈکٹ شامل کریں۔",

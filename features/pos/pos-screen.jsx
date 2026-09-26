@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   Ban,
+  Check,
   Pause,
+  Plus,
   Printer,
   ScanLine,
   ShoppingBag,
@@ -65,6 +67,10 @@ export function PosScreen() {
   const [clearOpen, setClearOpen] = useState(false);
   const [invoiceSale, setInvoiceSale] = useState(null);
   const [invoiceStyle, setInvoiceStyle] = useState(settings.defaultReceiptStyle);
+  const [showOriginalPrice, setShowOriginalPrice] = useState(false);
+  const [addedId, setAddedId] = useState(null);
+  const ticketScrollRef = useRef(null);
+  const addedTimer = useRef(null);
   const debounced = useDebouncedValue(query, 80);
   const currency = settings.currency;
 
@@ -117,8 +123,18 @@ export function PosScreen() {
         return;
       }
       useCartStore.getState().addProduct(product, role);
-      toast.success(`${product.name} · ${product.articleNumber}`);
+      const line = useCartStore.getState().items.find((item) => item.productId === product.id);
+      setAddedId(product.id);
+      clearTimeout(addedTimer.current);
+      addedTimer.current = setTimeout(() => setAddedId(null), 1600);
+      toast.success(t("pos.added"));
       setQuery("");
+      requestAnimationFrame(() => {
+        const node = line
+          ? ticketScrollRef.current?.querySelector(`[data-line="${line.id}"]`)
+          : null;
+        node?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      });
     },
     [role, settings.allowNegativeStock, t]
   );
@@ -137,23 +153,27 @@ export function PosScreen() {
       toast.error(t("pos.needSalesman"));
       return;
     }
-    if (state.paymentMethod === "cash" && Number(state.cashReceived) < totalsNow.grandTotal) {
-      toast.error(t("pos.needCash"));
-      return;
-    }
+    const typedCash = Number(state.cashReceived);
+    const cashReceived =
+      state.paymentMethod === "cash"
+        ? Number.isFinite(typedCash) && typedCash >= totalsNow.grandTotal
+          ? typedCash
+          : totalsNow.grandTotal
+        : 0;
     const sale = salesService.complete({
       items: cartItems,
       orderDiscount: state.orderDiscount,
       paymentMethod: state.paymentMethod,
-      cashReceived: state.cashReceived,
+      cashReceived,
       salesmanId: state.salesmanId,
       taxPercent: settings.taxPercent,
+      showOriginalPrice,
     });
     useCartStore.getState().clearCart();
     useCartStore.getState().setLastCompleted(sale.id);
     toast.success(`${t("pos.completed")} · ${sale.invoiceNumber}`);
     setInvoiceSale(sale);
-  }, [settings.taxPercent, t]);
+  }, [settings.taxPercent, showOriginalPrice, t]);
 
   useEffect(() => {
     const onKey = (event) => {
@@ -171,7 +191,7 @@ export function PosScreen() {
   }, [complete]);
 
   return (
-    <div className="grid gap-4 xl:h-[calc(100dvh-6.75rem)] xl:grid-cols-[minmax(0,1fr)_380px] xl:overflow-hidden">
+    <div className="grid gap-4 lg:h-[calc(100dvh-6.75rem)] lg:grid-cols-[minmax(0,1fr)_minmax(300px,420px)] lg:overflow-hidden">
       <section className="flex min-h-0 flex-col">
         <div className="mb-3 flex shrink-0 flex-wrap items-center gap-2">
           <div className="relative min-w-[240px] flex-1">
@@ -226,13 +246,13 @@ export function PosScreen() {
           ))}
         </div>
         <div className="min-h-0 flex-1 overflow-auto pr-1">
-        <div className="grid grid-cols-2 gap-2 md:grid-cols-3 2xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-2 md:grid-cols-3 2xl:grid-cols-4">
           {results.map((p) => {
             const status = stockStatus(p);
             return (
-              <button
+              <article
                 key={p.id}
-                className="card-surface overflow-hidden p-0 text-start hover:border-brand"
+                className="card-surface cursor-pointer overflow-hidden p-0 text-start hover:border-brand"
                 onClick={() => addByQuery(p.articleNumber)}
               >
                 <ProductThumb product={p} className="aspect-[4/5] max-h-52 w-full" sizes="280px" />
@@ -248,8 +268,8 @@ export function PosScreen() {
                   <p className="mt-1 text-xs text-secondary">
                     {p.color} · {p.size}
                   </p>
-                  <div className="mt-3 flex items-end justify-between">
-                    <p className="font-display text-lg">{formatMoney(p.salePrice, currency)}</p>
+                  <div className="mt-3 flex items-end justify-between gap-2">
+                    <p className="font-display text-lg leading-none">{formatMoney(p.salePrice, currency)}</p>
                     <p className="text-xs text-muted">
                       {t("pos.stock")} {p.stock}
                     </p>
@@ -259,8 +279,26 @@ export function PosScreen() {
                       {t("pos.cost")} {formatMoney(p.costPrice, currency)}
                     </p>
                   ) : null}
+                  <Button
+                    size="sm"
+                    className={cn(
+                      "mt-3 h-8 w-full",
+                      addedId === p.id && "bg-success text-white hover:bg-success"
+                    )}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      addByQuery(p.articleNumber);
+                    }}
+                  >
+                    {addedId === p.id ? (
+                      <Check className="h-3.5 w-3.5" />
+                    ) : (
+                      <Plus className="h-3.5 w-3.5" />
+                    )}
+                    {addedId === p.id ? t("pos.addedNow") : t("pos.add")}
+                  </Button>
                 </div>
-              </button>
+              </article>
             );
           })}
         </div>
@@ -271,8 +309,12 @@ export function PosScreen() {
         <p className="mt-2 shrink-0 text-[11px] text-muted">{t("pos.shortcuts")}</p>
       </section>
 
-      <aside className="card-surface flex min-h-0 flex-col overflow-hidden p-0">
-        <div className="shrink-0 border-b border-border px-4 py-3">
+      <aside className="card-surface flex h-[min(78dvh,920px)] min-h-0 flex-col overflow-hidden p-0 lg:h-full">
+        <div
+          ref={ticketScrollRef}
+          className="ticket-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        >
+        <div className="border-b border-border px-4 py-3">
           <div className="mb-3 flex items-center justify-between">
             <div>
               <p className="font-display tracking-wide">{t("pos.cart")}</p>
@@ -287,12 +329,19 @@ export function PosScreen() {
             onChange={(id) => useCartStore.getState().setSalesmanId(id)}
           />
         </div>
-        <div className="min-h-0 flex-1 space-y-2 overflow-auto p-3">
+        <div className="space-y-3 p-3">
           {!items.length ? (
             <EmptyState className="py-8" icon={ShoppingBag} title={t("pos.emptyCart")} />
           ) : (
             items.map((item) => (
-              <div key={item.id} className="rounded-[10px] border border-border p-3">
+              <div
+                key={item.id}
+                data-line={item.id}
+                className={cn(
+                  "ticket-line rounded-[12px] p-3",
+                  addedId === item.productId && "border-brand ring-2 ring-brand"
+                )}
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="text-sm font-semibold">{item.name}</p>
@@ -309,7 +358,7 @@ export function PosScreen() {
                     <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
-                <div className="mt-2 grid grid-cols-3 gap-2">
+                <div className="mt-2 grid grid-cols-3 gap-2 max-[360px]:grid-cols-1">
                   <div>
                     <p className="text-[10px] uppercase text-muted">{t("pos.sellingPrice")}</p>
                     <Input
@@ -378,9 +427,7 @@ export function PosScreen() {
               </div>
             ))
           )}
-        </div>
-        <div className="shrink-0 border-t border-border">
-          <div className="max-h-[38vh] space-y-2 overflow-auto p-3 pb-2">
+          <div className="space-y-2 border-t border-border pt-3">
             {canApplyDiscount(role) ? (
               <div>
                 <p className="mb-1 text-[11px] uppercase text-muted">
@@ -474,7 +521,35 @@ export function PosScreen() {
               </div>
             ) : null}
           </div>
-          <div className="space-y-2 border-t border-border p-3 pt-2">
+        </div>
+        </div>
+        <div className="shrink-0 border-t border-border bg-card">
+          <div className="space-y-2 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] leading-tight text-secondary">{t("pos.showOriginalPrice")}</p>
+              <div className="flex shrink-0 rounded-lg border border-border p-0.5">
+                <button
+                  type="button"
+                  className={cn(
+                    "rounded-md px-2.5 py-1 text-[11px]",
+                    !showOriginalPrice ? "bg-brand text-on-brand" : "text-muted"
+                  )}
+                  onClick={() => setShowOriginalPrice(false)}
+                >
+                  {t("common.no")}
+                </button>
+                <button
+                  type="button"
+                  className={cn(
+                    "rounded-md px-2.5 py-1 text-[11px]",
+                    showOriginalPrice ? "bg-brand text-on-brand" : "text-muted"
+                  )}
+                  onClick={() => setShowOriginalPrice(true)}
+                >
+                  {t("common.yes")}
+                </button>
+              </div>
+            </div>
             <Button className="h-11 w-full" onClick={complete}>
               {t("pos.complete")}
             </Button>
