@@ -153,10 +153,11 @@ export function PosScreen() {
       toast.error(t("pos.needSalesman"));
       return;
     }
-    const typedCash = Number(state.cashReceived);
+    const typedRaw = String(state.cashReceived ?? "").trim();
+    const typedCash = Number(typedRaw);
     const cashReceived =
       state.paymentMethod === "cash"
-        ? Number.isFinite(typedCash) && typedCash >= totalsNow.grandTotal
+        ? typedRaw !== "" && Number.isFinite(typedCash)
           ? typedCash
           : totalsNow.grandTotal
         : 0;
