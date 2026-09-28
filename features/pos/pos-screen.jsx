@@ -25,6 +25,7 @@ import { useCartStore } from "@/store/cart.store";
 import { useDataStore } from "@/store/data.store";
 import { useSettingsStore } from "@/store/settings.store";
 import { productService } from "@/services/product.service";
+import { stockRows, variantKey } from "@/lib/variants";
 import { salesService } from "@/services/sales.service";
 import { ROLES } from "@/constants/roles";
 import {
@@ -118,12 +119,27 @@ export function PosScreen() {
         toast.error(t("pos.noMatch"));
         return;
       }
-      if (product.stock <= 0 && !settings.allowNegativeStock) {
+      const rows = stockRows(product);
+      if (rows.length > 1) {
+        toast.message(t("quickSale.pickOnQuickSale"));
+        return;
+      }
+      const pick = rows[0];
+      const available = pick ? pick.stock : product.stock;
+      if (available <= 0 && !settings.allowNegativeStock) {
         toast.error(t("pos.outOfStock"));
         return;
       }
-      useCartStore.getState().addProduct(product, role);
-      const line = useCartStore.getState().items.find((item) => item.productId === product.id);
+      useCartStore.getState().addProduct(
+        product,
+        role,
+        pick ? { color: pick.color, size: pick.size, stock: pick.stock } : undefined
+      );
+      const line = useCartStore.getState().items.find(
+        (item) =>
+          item.productId === product.id &&
+          (!pick || variantKey(item.color, item.size) === variantKey(pick.color, pick.size))
+      );
       setAddedId(product.id);
       clearTimeout(addedTimer.current);
       addedTimer.current = setTimeout(() => setAddedId(null), 1600);

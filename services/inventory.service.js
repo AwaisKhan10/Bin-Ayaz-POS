@@ -2,6 +2,7 @@ import { productService } from "@/services/product.service";
 import { useAuthStore } from "@/store/auth.store";
 import { useDataStore } from "@/store/data.store";
 import { stockStatus } from "@/mock/products";
+import { stockRows, totalStock } from "@/lib/variants";
 
 export const inventoryService = {
   list({ query = "", categoryId = "all", status = "all" } = {}) {
@@ -14,12 +15,32 @@ export const inventoryService = {
   adjust(id, stock, reason) {
     const current = productService.get(id);
     if (!current) return null;
-    useDataStore.getState().adjustStock(id, stock);
+    const nextStock = Math.max(0, Number(stock) || 0);
+    const rows = stockRows(current);
+    if (rows.length === 1) {
+      useDataStore.getState().setVariantStock(id, [{ ...rows[0], stock: nextStock }]);
+    } else {
+      useDataStore.getState().adjustStock(id, nextStock);
+    }
     const user = useAuthStore.getState().user;
     useDataStore.getState().logActivity({
       userId: user?.id,
       action: "stock_changed",
-      description: `Stock for ${current.name} changed from ${current.stock} to ${stock}. ${reason}`,
+      description: `Stock for ${current.name} changed from ${current.stock} to ${nextStock}. ${reason}`,
+    });
+    return productService.get(id);
+  },
+
+  adjustVariants(id, rows, reason) {
+    const current = productService.get(id);
+    if (!current) return null;
+    useDataStore.getState().setVariantStock(id, rows);
+    const nextStock = totalStock(rows);
+    const user = useAuthStore.getState().user;
+    useDataStore.getState().logActivity({
+      userId: user?.id,
+      action: "stock_changed",
+      description: `Stock for ${current.name} changed from ${current.stock} to ${nextStock}. ${reason}`,
     });
     return productService.get(id);
   },

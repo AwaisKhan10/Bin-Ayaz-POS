@@ -1,5 +1,5 @@
 import { uniqueId } from "@/lib/utils";
-import { cartTotals } from "@/lib/calculations";
+import { applyBillTotal, cartTotals } from "@/lib/calculations";
 import { roundMoney } from "@/lib/currency";
 import { canReturnSale, refundForQuantity, remainingQty } from "@/lib/sales";
 import { useAuthStore } from "@/store/auth.store";
@@ -60,7 +60,7 @@ export const salesService = {
     return sale ? store.enrichSale(sale) : null;
   },
 
-  complete({ items, orderDiscount, paymentMethod, cashReceived, salesmanId, taxPercent, showOriginalPrice }) {
+  complete({ items, orderDiscount, paymentMethod, cashReceived, salesmanId, taxPercent, showOriginalPrice, billTotal }) {
     const settings = useSettingsStore.getState().settings;
     const cashier = useAuthStore.getState().user;
     const salesman = useDataStore.getState().users.find((u) => u.id === salesmanId) ?? null;
@@ -80,6 +80,9 @@ export const salesService = {
       orderDiscount,
       cashReceived: paymentMethod === "cash" ? Number(cashReceived) || 0 : 0,
       showOriginalPrice: Boolean(showOriginalPrice),
+      ...(billTotal !== undefined && billTotal !== null && String(billTotal).trim() !== "" && Number.isFinite(Number(billTotal))
+        ? { billTotal: roundMoney(Math.max(0, Number(billTotal))) }
+        : {}),
       returns: [],
       items: items.map((i) => ({
         productId: i.productId,
@@ -100,7 +103,11 @@ export const salesService = {
     useSettingsStore.getState().updateSettings({
       nextInvoiceNumber: settings.nextInvoiceNumber + 1,
     });
-    const totals = cartTotals(sale.items, sale.orderDiscount, sale.taxPercent);
+    const totals = applyBillTotal(
+      cartTotals(sale.items, sale.orderDiscount, sale.taxPercent),
+      sale.billTotal,
+      sale.taxPercent
+    );
     useDataStore.getState().logActivity({
       userId: cashier?.id,
       action: "sale_created",

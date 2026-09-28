@@ -18,6 +18,7 @@ import { productService } from "@/services/product.service";
 import { productSchema } from "@/schemas/forms";
 import { canViewCostPrice } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
+import { editableMatrix, groupedStock, matrixFor, totalStock } from "@/lib/variants";
 
 const COLOR_PRESETS = ["Black", "White", "Navy", "Charcoal", "Brown", "Olive", "Grey", "Beige", "Maroon", "Burgundy", "Camel", "Ivory"];
 const SIZE_PRESETS = ["XS", "S", "M", "L", "XL", "XXL", "XXXL", "One Size"];
@@ -149,6 +150,8 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
   const fileRef = useRef(null);
   const [colors, setColors] = useState([]);
   const [sizes, setSizes] = useState([]);
+  const [cells, setCells] = useState([]);
+  const [unsplitHint, setUnsplitHint] = useState(false);
   const [images, setImages] = useState([]);
   const [colorError, setColorError] = useState("");
   const [sizeError, setSizeError] = useState("");
@@ -163,6 +166,8 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
       form.reset(empty);
       setColors([]);
       setSizes([]);
+      setCells([]);
+      setUnsplitHint(false);
       setImages([]);
       setColorError("");
       setSizeError("");
@@ -170,14 +175,26 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
     }
     const current = productService.get(editing);
     form.reset(current ?? empty);
-    setColors(splitList(current?.color, current?.colors));
-    setSizes(splitList(current?.size, current?.sizes));
+    const nextColors = splitList(current?.color, current?.colors);
+    const nextSizes = splitList(current?.size, current?.sizes);
+    setColors(nextColors);
+    setSizes(nextSizes);
+    setCells(editableMatrix(current, nextColors, nextSizes));
+    setUnsplitHint(
+      !(Array.isArray(current?.variants) && current.variants.length) &&
+        nextColors.length * nextSizes.length > 1 &&
+        Number(current?.stock) > 0
+    );
     const uploaded = [...(current?.images ?? [])];
     if (current?.image && !uploaded.includes(current.image)) uploaded.unshift(current.image);
     setImages(uploaded.filter((src) => src && !String(src).startsWith("/products/")));
     setColorError("");
     setSizeError("");
   }, [editing, form, products]);
+
+  useEffect(() => {
+    form.setValue("stock", totalStock(cells));
+  }, [cells, form]);
 
   const colorSuggestions = useMemo(
     () => uniqueLabels([...COLOR_PRESETS, ...products.flatMap((product) => splitList(product.color, product.colors)), ...colors]),
@@ -212,6 +229,8 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
       size: sizes.join(", "),
       colors,
       sizes,
+      variants: cells,
+      stock: totalStock(cells),
       images,
       image: images[0] ?? null,
     };
@@ -272,6 +291,7 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
           error={colorError}
           onChange={(next) => {
             setColors(next);
+            setCells((prev) => matrixFor(next, sizes, prev));
             setColorError("");
             form.setValue("color", next[0] || "Black");
           }}
@@ -286,6 +306,7 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
           error={sizeError}
           onChange={(next) => {
             setSizes(next);
+            setCells((prev) => matrixFor(colors, next, prev));
             setSizeError("");
             form.setValue("size", next[0] || "M");
           }}
@@ -313,9 +334,74 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
         <Field label={t("products.sale")}>
           <Input type="number" {...form.register("salePrice")} />
         </Field>
-        <Field label={t("products.stock")}>
-          <Input type="number" {...form.register("stock")} />
-        </Field>
+        <div className="sm:col-span-2">
+          <p className="mb-1 text-sm text-secondary">{t("products.stockByVariant")}</p>
+          <p className="text-[11px] text-muted">{t("products.stockByVariantHint")}</p>
+          {unsplitHint ? <p className="mt-1 text-[11px] text-warning">{t("products.unsplitHint")}</p> : null}
+          {colors.length && sizes.length ? (
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full min-w-[280px] text-sm">
+                <thead>
+                  <tr>
+                    <th className="px-2 py-1 text-start text-[11px] uppercase text-muted">{t("products.color")}</th>
+                    {sizes.map((size) => (
+                      <th key={size} className="px-2 py-1 text-start text-[11px] uppercase text-muted">
+                        {size}
+                      </th>
+                    ))}
+                    <th className="px-2 py-1 text-start text-[11px] uppercase text-muted">{t("products.stockTotal")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {colors.map((color) => {
+                    const rowTotal = cells
+                      .filter((cell) => cell.color === color)
+                      .reduce((sum, cell) => sum + (Number(cell.stock) || 0), 0);
+                    return (
+                      <tr key={color}>
+                        <td className="px-2 py-1 font-medium">{color}</td>
+                        {sizes.map((size) => {
+                          const cell = cells.find((item) => item.color === color && item.size === size);
+                          return (
+                            <td key={`${color}-${size}`} className="px-2 py-1">
+                              <Input
+                                type="number"
+                                min={0}
+                                className="h-9 w-20"
+                                value={cell?.stock ?? 0}
+                                onChange={(event) => {
+                                  const stock = Math.max(0, Math.floor(Number(event.target.value) || 0));
+                                  setCells((prev) =>
+                                    prev.map((item) =>
+                                      item.color === color && item.size === size ? { ...item, stock } : item
+                                    )
+                                  );
+                                  setUnsplitHint(false);
+                                }}
+                              />
+                            </td>
+                          );
+                        })}
+                        <td className="px-2 py-1 font-semibold">{rowTotal}</td>
+                      </tr>
+                    );
+                  })}
+                  <tr>
+                    <td className="px-2 py-1 text-muted">{t("products.stockTotal")}</td>
+                    {sizes.map((size) => (
+                      <td key={size} className="px-2 py-1 font-semibold">
+                        {groupedStock(cells, "size").find((item) => item.label === size)?.stock ?? 0}
+                      </td>
+                    ))}
+                    <td className="px-2 py-1 font-display text-base">{totalStock(cells)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="mt-2 text-sm text-muted">{t("products.stockNeedsVariant")}</p>
+          )}
+        </div>
         <Field label={t("products.threshold")}>
           <Input type="number" {...form.register("lowStockThreshold")} />
         </Field>

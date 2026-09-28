@@ -26,6 +26,7 @@ import { formatMoney } from "@/lib/currency";
 import { formatDateTime } from "@/lib/format";
 import { ProductThumb } from "@/components/products/product-thumb";
 import { productPath } from "@/constants/routes";
+import { editableMatrix, groupedStock, splitLabels, stockRows, totalStock } from "@/lib/variants";
 
 export function InventoryScreen() {
   const { t } = useI18n();
@@ -40,6 +41,7 @@ export function InventoryScreen() {
   const [sort, setSort] = useState("name");
   const [page, setPage] = useState(1);
   const [adjusting, setAdjusting] = useState(null);
+  const [variantDraft, setVariantDraft] = useState([]);
   const showCost = canViewCostPrice(role);
   const canAdjust = canManageInventory(role);
   const form = useForm({
@@ -120,8 +122,32 @@ export function InventoryScreen() {
               </Td>
               <Td className="font-mono text-xs">{p.articleNumber}</Td>
               <Td>{categories.find((c) => c.id === p.categoryId)?.name}</Td>
-              <Td>{p.color}</Td>
-              <Td>{p.size}</Td>
+              <Td>
+                {stockRows(p).length ? (
+                  <div className="space-y-0.5 text-xs">
+                    {groupedStock(stockRows(p), "color").map((item) => (
+                      <div key={item.label}>
+                        {item.label} · {item.stock}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  p.color
+                )}
+              </Td>
+              <Td>
+                {stockRows(p).length ? (
+                  <div className="space-y-0.5 text-xs">
+                    {groupedStock(stockRows(p), "size").map((item) => (
+                      <div key={item.label}>
+                        {item.label} · {item.stock}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  p.size
+                )}
+              </Td>
               {showCost ? <Td>{formatMoney(p.costPrice, currency)}</Td> : null}
               <Td>{formatMoney(p.salePrice, currency)}</Td>
               <Td>{p.stock}</Td>
@@ -141,8 +167,12 @@ export function InventoryScreen() {
                       size="sm"
                       variant="outline"
                       onClick={() => {
+                        const colors = splitLabels(p.color, p.colors);
+                        const sizes = splitLabels(p.size, p.sizes);
+                        const rows = editableMatrix(p, colors, sizes);
+                        setVariantDraft(rows.length > 1 ? rows : []);
                         setAdjusting(p);
-                        form.reset({ stock: p.stock, reason: "" });
+                        form.reset({ stock: rows.length > 1 ? totalStock(rows) : p.stock, reason: "" });
                       }}
                     >
                       <SlidersHorizontal className="h-4 w-4" />
@@ -165,14 +195,45 @@ export function InventoryScreen() {
         <form
           className="space-y-3"
           onSubmit={form.handleSubmit((values) => {
-            inventoryService.adjust(adjusting.id, values.stock, values.reason);
+            if (variantDraft.length > 1) {
+              inventoryService.adjustVariants(adjusting.id, variantDraft, values.reason);
+            } else {
+              inventoryService.adjust(adjusting.id, values.stock, values.reason);
+            }
             toast.success(t("inventory.adjusted"));
             setAdjusting(null);
           })}
         >
-          <Field label={t("inventory.newQty")} error={form.formState.errors.stock ? t(form.formState.errors.stock.message) : ""}>
-            <Input type="number" {...form.register("stock")} />
-          </Field>
+          {variantDraft.length > 1 ? (
+            <div className="space-y-2">
+              <p className="text-xs text-muted">{t("inventory.eachVariant")}</p>
+              {variantDraft.map((row) => (
+                <Field key={`${row.color}-${row.size}`} label={`${row.color} · ${row.size}`}>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={row.stock}
+                    onChange={(event) => {
+                      const stock = Math.max(0, Math.floor(Number(event.target.value) || 0));
+                      setVariantDraft((current) =>
+                        current.map((item) =>
+                          item.color === row.color && item.size === row.size ? { ...item, stock } : item
+                        )
+                      );
+                    }}
+                  />
+                </Field>
+              ))}
+              <p className="text-sm font-semibold">
+                {t("products.stockTotal")}: {totalStock(variantDraft)}
+              </p>
+              <input type="hidden" {...form.register("stock")} />
+            </div>
+          ) : (
+            <Field label={t("inventory.newQty")} error={form.formState.errors.stock ? t(form.formState.errors.stock.message) : ""}>
+              <Input type="number" {...form.register("stock")} />
+            </Field>
+          )}
           <Field label={t("inventory.reason")} error={form.formState.errors.reason ? t(form.formState.errors.reason.message) : ""}>
             <Input {...form.register("reason")} />
           </Field>

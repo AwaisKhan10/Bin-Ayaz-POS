@@ -28,6 +28,7 @@ import { cn } from "@/lib/utils";
 const TITLES = {
   [ROUTES.dashboard]: "nav.dashboard",
   [ROUTES.pos]: "nav.pos",
+  [ROUTES.quickSale]: "nav.quickSale",
   [ROUTES.sales]: "nav.sales",
   [ROUTES.returns]: "nav.returns",
   [ROUTES.products]: "nav.products",

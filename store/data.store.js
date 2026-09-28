@@ -9,7 +9,8 @@ import { USERS } from "@/mock/users";
 import { SALES } from "@/mock/sales";
 import { ACTIVITY, NOTIFICATIONS } from "@/mock/activity";
 import { uniqueId } from "@/lib/utils";
-import { cartTotals } from "@/lib/calculations";
+import { applyBillTotal, cartTotals } from "@/lib/calculations";
+import { applySaleStock, withVariantStock } from "@/lib/variants";
 import { roundMoney } from "@/lib/currency";
 import {
   remainingQty,
@@ -109,16 +110,18 @@ export const useDataStore = create(
         }));
       },
 
+      setVariantStock: (id, rows) => {
+        set((state) => ({
+          products: state.products.map((p) => (p.id === id ? withVariantStock(p, rows) : p)),
+        }));
+      },
+
       reduceStockForSale: (items) => {
         set((state) => ({
           products: state.products.map((p) => {
-            const line = items.find((i) => i.productId === p.id);
-            if (!line) return p;
-            return {
-              ...p,
-              stock: Math.max(0, p.stock - line.quantity),
-              updatedAt: new Date().toISOString(),
-            };
+            const lines = items.filter((line) => line.productId === p.id);
+            if (!lines.length) return p;
+            return applySaleStock(p, lines, "reduce");
           }),
         }));
       },
@@ -126,15 +129,9 @@ export const useDataStore = create(
       restoreStockForReturn: (items) => {
         set((state) => ({
           products: state.products.map((p) => {
-            const qty = items
-              .filter((i) => i.productId === p.id)
-              .reduce((sum, i) => sum + (Number(i.quantity) || 0), 0);
-            if (!qty) return p;
-            return {
-              ...p,
-              stock: p.stock + qty,
-              updatedAt: new Date().toISOString(),
-            };
+            const lines = items.filter((line) => line.productId === p.id);
+            if (!lines.length) return p;
+            return applySaleStock(p, lines, "restore");
           }),
         }));
       },
@@ -196,7 +193,11 @@ export const useDataStore = create(
 
       enrichSale: (sale) => {
         const users = get().users;
-        const totals = cartTotals(sale.items, sale.orderDiscount, sale.taxPercent);
+        const totals = applyBillTotal(
+          cartTotals(sale.items, sale.orderDiscount, sale.taxPercent),
+          sale.billTotal,
+          sale.taxPercent
+        );
         const originalTotal = saleOriginalTotal(sale.items);
         const refundedTotal = saleRefundedTotal(sale);
         const cashier = users.find((u) => u.id === sale.cashierId) ?? null;

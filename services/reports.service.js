@@ -1,4 +1,4 @@
-import { cartTotals } from "@/lib/calculations";
+import { applyBillTotal, cartTotals } from "@/lib/calculations";
 import { roundMoney } from "@/lib/currency";
 import { useDataStore } from "@/store/data.store";
 import { stockStatus } from "@/mock/products";
@@ -30,7 +30,11 @@ function inScopeSales(from, to) {
 }
 
 function withTotals(sale) {
-  const totals = cartTotals(sale.items, sale.orderDiscount, sale.taxPercent);
+  const totals = applyBillTotal(
+    cartTotals(sale.items, sale.orderDiscount, sale.taxPercent),
+    sale.billTotal,
+    sale.taxPercent
+  );
   return {
     ...sale,
     ...totals,

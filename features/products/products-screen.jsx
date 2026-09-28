@@ -24,6 +24,22 @@ import { canManageProducts, canViewCostPrice } from "@/lib/permissions";
 import { formatMoney } from "@/lib/currency";
 import { productPath } from "@/constants/routes";
 import { Package } from "lucide-react";
+import { groupedStock, stockRows } from "@/lib/variants";
+
+function StockBreakdown({ product, axis }) {
+  const rows = stockRows(product);
+  if (!rows.length) return product[axis] || "—";
+  const totals = groupedStock(rows, axis);
+  return (
+    <div className="space-y-0.5 text-xs">
+      {totals.map((item) => (
+        <div key={item.label}>
+          {item.label} · {item.stock}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export function ProductsScreen() {
   const { t } = useI18n();
@@ -121,8 +137,12 @@ export function ProductsScreen() {
               </Td>
               <Td className="font-mono text-xs">{p.articleNumber}</Td>
               <Td>{categories.find((c) => c.id === p.categoryId)?.name}</Td>
-              <Td>{p.color}</Td>
-              <Td>{p.size}</Td>
+              <Td>
+                <StockBreakdown product={p} axis="color" />
+              </Td>
+              <Td>
+                <StockBreakdown product={p} axis="size" />
+              </Td>
               {showCost ? <Td>{formatMoney(p.costPrice, currency)}</Td> : null}
               <Td>{formatMoney(p.salePrice, currency)}</Td>
               <Td>{p.stock}</Td>

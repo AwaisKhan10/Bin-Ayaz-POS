@@ -5,6 +5,7 @@ import { persist } from "zustand/middleware";
 import { APP_CONFIG } from "@/config/app";
 import { uniqueId } from "@/lib/utils";
 import { maxDiscountPercent } from "@/lib/permissions";
+import { variantKey } from "@/lib/variants";
 
 function emptyDiscount() {
   return { type: "fixed", value: 0 };
@@ -17,14 +18,21 @@ export const useCartStore = create(
       orderDiscount: emptyDiscount(),
       paymentMethod: "cash",
       cashReceived: "",
+      billTotal: "",
       salesmanId: "",
       held: [],
       lastCompletedSaleId: null,
       hydrated: false,
       setHydrated: (hydrated) => set({ hydrated }),
 
-      addProduct: (product, role) => {
-        const existing = get().items.find((i) => i.productId === product.id);
+      addProduct: (product, role, pick) => {
+        const color = pick?.color ?? product.color;
+        const size = pick?.size ?? product.size;
+        const existing = get().items.find(
+          (item) =>
+            item.productId === product.id &&
+            variantKey(item.color, item.size) === variantKey(color, size)
+        );
         if (existing) {
           get().setQuantity(existing.id, existing.quantity + 1);
           return;
@@ -34,14 +42,14 @@ export const useCartStore = create(
           productId: product.id,
           name: product.name,
           articleNumber: product.articleNumber,
-          color: product.color,
-          size: product.size,
+          color,
+          size,
           originalPrice: product.salePrice,
           unitPrice: product.salePrice,
           costPrice: product.costPrice,
           quantity: 1,
           discount: emptyDiscount(),
-          stock: product.stock,
+          stock: pick?.stock ?? product.stock,
         };
         void role;
         set((state) => ({ items: [...state.items, item] }));
@@ -80,6 +88,7 @@ export const useCartStore = create(
       setOrderDiscount: (orderDiscount) => set({ orderDiscount }),
       setPaymentMethod: (paymentMethod) => set({ paymentMethod }),
       setCashReceived: (cashReceived) => set({ cashReceived }),
+      setBillTotal: (billTotal) => set({ billTotal }),
       setSalesmanId: (salesmanId) => set({ salesmanId }),
 
       clearCart: () =>
@@ -87,6 +96,7 @@ export const useCartStore = create(
           items: [],
           orderDiscount: emptyDiscount(),
           cashReceived: "",
+          billTotal: "",
           paymentMethod: "cash",
         }),
 
@@ -106,6 +116,7 @@ export const useCartStore = create(
           items: [],
           orderDiscount: emptyDiscount(),
           cashReceived: "",
+          billTotal: "",
         }));
       },
 
@@ -131,6 +142,7 @@ export const useCartStore = create(
         orderDiscount: state.orderDiscount,
         paymentMethod: state.paymentMethod,
         cashReceived: state.cashReceived,
+        billTotal: state.billTotal,
         salesmanId: state.salesmanId,
         held: state.held,
       }),

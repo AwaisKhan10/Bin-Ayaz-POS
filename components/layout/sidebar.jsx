@@ -11,6 +11,7 @@ import {
   Package,
   Settings,
   ShoppingBag,
+  Keyboard,
   Store,
   Undo2,
   UserRound,
@@ -28,6 +29,7 @@ import { canManageProducts, canManageUsers, canProcessReturn, canViewActivity, c
 const NAV = [
   { href: ROUTES.dashboard, key: "nav.dashboard", icon: LayoutDashboard },
   { href: ROUTES.pos, key: "nav.pos", icon: Store },
+  { href: ROUTES.quickSale, key: "nav.quickSale", icon: Keyboard },
   { href: ROUTES.sales, key: "nav.sales", icon: ShoppingBag },
   { href: ROUTES.returns, key: "nav.returns", icon: Undo2, check: canProcessReturn },
   { href: ROUTES.products, key: "nav.products", icon: Package, check: canManageProducts },

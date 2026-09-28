@@ -46,6 +46,7 @@ import {
 } from "@/lib/product-media";
 import { cn } from "@/lib/utils";
 import { ROUTES, productPath } from "@/constants/routes";
+import { groupedStock, splitLabels, stockRows, totalStock } from "@/lib/variants";
 
 function GalleryImage({ src, alt, priority = false, sizes }) {
   if (isUploadedImage(src)) {
@@ -60,6 +61,81 @@ function GalleryImage({ src, alt, priority = false, sizes }) {
       className="object-cover"
       sizes={sizes}
     />
+  );
+}
+
+function StockMatrix({ product, t }) {
+  const colors = splitLabels(product.color, product.colors);
+  const sizes = splitLabels(product.size, product.sizes);
+  const rows = stockRows(product);
+  if (!colors.length || !sizes.length) return null;
+  const colorTotals = groupedStock(rows, "color");
+  const sizeTotals = groupedStock(rows, "size");
+  return (
+    <div className="rounded-[14px] border border-border bg-surface p-4">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
+        {t("products.stockByVariant")}
+      </p>
+      <p className="mt-1 text-xs text-muted">{t("products.stockByVariantHint")}</p>
+      {rows.length ? (
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full min-w-[240px] text-sm">
+            <thead>
+              <tr>
+                <th className="px-2 py-1 text-start text-[11px] uppercase text-muted">{t("products.color")}</th>
+                {sizes.map((size) => (
+                  <th key={size} className="px-2 py-1 text-start text-[11px] uppercase text-muted">
+                    {size}
+                  </th>
+                ))}
+                <th className="px-2 py-1 text-start text-[11px] uppercase text-muted">{t("products.stockTotal")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {colors.map((color) => (
+                <tr key={color}>
+                  <td className="px-2 py-1 font-medium">{color}</td>
+                  {sizes.map((size) => {
+                    const cell = rows.find((row) => row.color === color && row.size === size);
+                    return (
+                      <td key={size} className="px-2 py-1">
+                        {cell ? cell.stock : "—"}
+                      </td>
+                    );
+                  })}
+                  <td className="px-2 py-1 font-semibold">
+                    {colorTotals.find((item) => item.label === color)?.stock ?? 0}
+                  </td>
+                </tr>
+              ))}
+              <tr>
+                <td className="px-2 py-1 text-muted">{t("products.stockTotal")}</td>
+                {sizes.map((size) => (
+                  <td key={size} className="px-2 py-1 font-semibold">
+                    {sizeTotals.find((item) => item.label === size)?.stock ?? 0}
+                  </td>
+                ))}
+                <td className="px-2 py-1 font-display">{totalStock(rows)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div>
+            <p className="text-[11px] uppercase text-muted">{t("products.byColor")}</p>
+            <p className="mt-1 text-sm">{colors.join(", ")}</p>
+          </div>
+          <div>
+            <p className="text-[11px] uppercase text-muted">{t("products.bySize")}</p>
+            <p className="mt-1 text-sm">{sizes.join(", ")}</p>
+          </div>
+          <p className="text-xs text-muted sm:col-span-2">
+            {t("products.unitsOnHand")}: {product.stock}. {t("products.unsplitHint")}
+          </p>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -130,11 +206,23 @@ export function ProductDetailScreen() {
 
   const addToSale = () => {
     if (!product) return;
-    if (product.stock <= 0 && !allowNegativeStock) {
+    const rows = stockRows(product);
+    if (rows.length > 1) {
+      toast.message(t("quickSale.pickOnQuickSale"));
+      router.push(ROUTES.quickSale);
+      return;
+    }
+    const pick = rows[0];
+    const available = pick ? pick.stock : product.stock;
+    if (available <= 0 && !allowNegativeStock) {
       toast.error(t("pos.outOfStock"));
       return;
     }
-    useCartStore.getState().addProduct(product, role);
+    useCartStore.getState().addProduct(
+      product,
+      role,
+      pick ? { color: pick.color, size: pick.size, stock: pick.stock } : undefined
+    );
     toast.success(t("products.addedToSale"));
     router.push(ROUTES.pos);
   };
@@ -320,6 +408,8 @@ export function ProductDetailScreen() {
               </div>
             </div>
           ) : null}
+
+          <StockMatrix product={product} t={t} />
 
           <div>
             <div className="mb-2 flex items-center justify-between text-sm">
