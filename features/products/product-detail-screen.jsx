@@ -35,15 +35,7 @@ import {
 import { formatMoney } from "@/lib/currency";
 import { formatDate } from "@/lib/format";
 import { stockStatus } from "@/mock/products";
-import {
-  colorHex,
-  isUploadedImage,
-  pickVariant,
-  productGallery,
-  relatedStyles,
-  variantColors,
-  variantSizes,
-} from "@/lib/product-media";
+import { colorHex, isUploadedImage, productGallery, relatedStyles } from "@/lib/product-media";
 import { cn } from "@/lib/utils";
 import { ROUTES, productPath } from "@/constants/routes";
 import { groupedStock, splitLabels, stockRows, totalStock } from "@/lib/variants";
@@ -161,6 +153,8 @@ export function ProductDetailScreen() {
   const [activeImage, setActiveImage] = useState(0);
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [selectedColor, setSelectedColor] = useState("");
+  const [selectedSize, setSelectedSize] = useState("");
 
   const product = useMemo(() => {
     void products;
@@ -178,8 +172,17 @@ export function ProductDetailScreen() {
   const showProfit = canViewProfit(role);
   const allowedManage = canManageProducts(role);
   const allowedSale = canCreateSale(role);
-  const colors = variantColors(variants);
-  const sizes = variantSizes(variants);
+  const articleColors = useMemo(
+    () => (product ? splitLabels(product.color, product.colors) : []),
+    [product]
+  );
+  const articleSizes = useMemo(
+    () => (product ? splitLabels(product.size, product.sizes) : []),
+    [product]
+  );
+  const articleRows = useMemo(() => (product ? stockRows(product) : []), [product]);
+  const colorKey = articleColors.join("\0");
+  const sizeKey = articleSizes.join("\0");
   const related = relatedStyles(product, products, 4);
   const margin = product ? product.salePrice - product.costPrice : 0;
   const marginPct = product?.salePrice ? Math.round((margin / product.salePrice) * 100) : 0;
@@ -190,9 +193,18 @@ export function ProductDetailScreen() {
     setActiveImage(0);
   }, [id]);
 
-  const goToVariant = (color, size) => {
-    const next = pickVariant(variants, { color, size });
-    if (next && next.id !== product?.id) router.push(productPath(next.id));
+  useEffect(() => {
+    setSelectedColor(articleColors.length === 1 ? articleColors[0] : "");
+    setSelectedSize(articleSizes.length === 1 ? articleSizes[0] : "");
+  }, [product?.id, colorKey, sizeKey, articleColors, articleSizes]);
+
+  const sizeInStock = (size) => {
+    const color = selectedColor.trim().toLowerCase();
+    const scoped = articleRows.filter(
+      (row) => !color || row.color.toLowerCase() === color
+    );
+    if (!scoped.length) return (product?.stock ?? 0) > 0;
+    return scoped.some((row) => row.size.toLowerCase() === size.toLowerCase() && row.stock > 0);
   };
 
   const copyValue = async (value, label) => {
@@ -351,19 +363,19 @@ export function ProductDetailScreen() {
             ) : null}
           </div>
 
-          {colors.length ? (
+          {articleColors.length ? (
             <div>
               <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
                 {t("products.selectColor")}
               </p>
               <div className="flex flex-wrap gap-2">
-                {colors.map((color) => {
-                  const selected = color === product.color;
+                {articleColors.map((color) => {
+                  const selected = selectedColor.toLowerCase() === color.toLowerCase();
                   return (
                     <button
                       key={color}
                       type="button"
-                      onClick={() => goToVariant(color, product.size)}
+                      onClick={() => setSelectedColor(color)}
                       className={cn(
                         "inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm",
                         selected ? "border-brand bg-brand-soft" : "border-border hover:bg-surface-2"
@@ -381,20 +393,20 @@ export function ProductDetailScreen() {
             </div>
           ) : null}
 
-          {sizes.length ? (
+          {articleSizes.length ? (
             <div>
               <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
                 {t("products.selectSize")}
               </p>
               <div className="flex flex-wrap gap-2">
-                {sizes.map((size) => {
-                  const selected = size === product.size;
-                  const available = variants.some((item) => item.size === size && item.stock > 0);
+                {articleSizes.map((size) => {
+                  const selected = selectedSize.toLowerCase() === size.toLowerCase();
+                  const available = sizeInStock(size);
                   return (
                     <button
                       key={size}
                       type="button"
-                      onClick={() => goToVariant(product.color, size)}
+                      onClick={() => setSelectedSize(size)}
                       className={cn(
                         "min-w-12 rounded-[10px] border px-3 py-2 text-sm font-medium",
                         selected ? "border-brand bg-brand text-on-brand" : "border-border hover:bg-surface-2",

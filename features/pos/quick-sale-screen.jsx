@@ -36,6 +36,7 @@ export function QuickSaleScreen() {
   const codeRef = useRef(null);
   const articleRef = useRef(null);
   const qtyRef = useRef(null);
+  const priceRef = useRef(null);
   const [step, setStep] = useState("salesman");
   const [code, setCode] = useState("");
   const [article, setArticle] = useState("");
@@ -68,10 +69,11 @@ export function QuickSaleScreen() {
   const currency = settings.currency;
 
   useEffect(() => {
-    const field = step === "salesman" ? codeRef : step === "article" ? articleRef : qtyRef;
+    const field =
+      step === "salesman" ? codeRef : step === "article" ? articleRef : step === "price" ? priceRef : qtyRef;
     const node = field.current;
     node?.focus();
-    if (step === "qty") node?.select();
+    if (step === "qty" || step === "price") node?.select();
   }, [step]);
 
   const confirmSalesman = () => {
@@ -95,7 +97,7 @@ export function QuickSaleScreen() {
     setPending(product);
     setPickedColor(colors.length === 1 ? colors[0] : "");
     setPickedSize(sizes.length === 1 ? sizes[0] : "");
-    setPrice(String(product.salePrice ?? ""));
+    setPrice("");
     setQty("1");
     setStep("qty");
   };
@@ -112,27 +114,47 @@ export function QuickSaleScreen() {
   const articleTotal = pendingRows.length ? totalStock(pendingRows) : pending?.stock ?? 0;
   const selectedAvailable = pendingRows.length ? (selectedCell ? selectedCell.stock : 0) : articleTotal;
 
-  const confirmQty = () => {
-    if (!pending) return;
+  const readyCount = () => {
+    if (!pending) return 0;
     if (!pickedColor || !pickedSize) {
       toast.error(t("quickSale.needVariant"));
-      return;
+      return 0;
     }
     const count = Math.max(1, Math.floor(Number(qty) || 1));
+    const already =
+      useCartStore.getState().items.find(
+        (item) =>
+          item.productId === pending.id &&
+          variantKey(item.color, item.size) === variantKey(pickedColor, pickedSize)
+      )?.quantity || 0;
+    if (selectedAvailable < already + count && !settings.allowNegativeStock) {
+      toast.error(t("pos.outOfStock"));
+      return 0;
+    }
+    return count;
+  };
+
+  const acceptQty = () => {
+    const count = readyCount();
+    if (!count || !pending) return;
+    setQty(String(count));
+    setPrice(String(pending.salePrice ?? ""));
+    setStep("price");
+  };
+
+  const confirmPrice = () => {
+    if (!pending) return;
+    const count = readyCount();
+    if (!count) return;
+    const typedPrice = Number(price);
+    const unitPrice =
+      String(price).trim() !== "" && Number.isFinite(typedPrice) ? Math.max(0, typedPrice) : pending.salePrice;
     const store = useCartStore.getState();
     const before = store.items.find(
       (item) =>
         item.productId === pending.id &&
         variantKey(item.color, item.size) === variantKey(pickedColor, pickedSize)
     );
-    const already = before?.quantity || 0;
-    if (selectedAvailable < already + count && !settings.allowNegativeStock) {
-      toast.error(t("pos.outOfStock"));
-      return;
-    }
-    const typedPrice = Number(price);
-    const unitPrice =
-      String(price).trim() !== "" && Number.isFinite(typedPrice) ? Math.max(0, typedPrice) : pending.salePrice;
     store.addProduct(pending, role, {
       color: pickedColor,
       size: pickedSize,
@@ -296,7 +318,8 @@ export function QuickSaleScreen() {
               <form
                 onSubmit={(event) => {
                   event.preventDefault();
-                  confirmQty();
+                  if (step === "price") confirmPrice();
+                  else acceptQty();
                 }}
               >
                 {pending ? (
@@ -363,25 +386,62 @@ export function QuickSaleScreen() {
                     )}
                   </div>
                 ) : null}
-                <label className="mb-2 block text-sm text-secondary" htmlFor="quick-price">
-                  {t("quickSale.salePrice")}
-                </label>
-                <Input
-                  id="quick-price"
-                  type="number"
-                  min={0}
-                  value={price}
-                  className="h-14 text-lg"
-                  onChange={(event) => setPrice(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key !== "Enter") return;
-                    event.preventDefault();
-                    qtyRef.current?.focus();
-                    qtyRef.current?.select();
-                  }}
-                />
-                <div className="mt-3 flex items-center justify-between gap-3">
-                  <p className="text-sm text-muted">{t("quickSale.salePriceHint")}</p>
+                {step === "price" ? (
+                  <>
+                    <p className="mb-4 text-sm text-secondary">
+                      {t("quickSale.qty")}: <span className="font-semibold text-foreground">{qty}</span>
+                    </p>
+                    <label className="mb-2 block text-sm text-secondary" htmlFor="quick-price">
+                      {t("quickSale.salePrice")}
+                    </label>
+                    <Input
+                      id="quick-price"
+                      ref={priceRef}
+                      type="number"
+                      min={0}
+                      value={price}
+                      className="h-14 text-lg"
+                      onChange={(event) => setPrice(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key !== "Enter") return;
+                        event.preventDefault();
+                        confirmPrice();
+                      }}
+                    />
+                    <p className="mt-3 text-lg font-semibold">
+                      {t("quickSale.charged")}:{" "}
+                      {formatMoney(
+                        (String(price).trim() !== "" && Number.isFinite(Number(price))
+                          ? Math.max(0, Number(price))
+                          : Number(pending?.salePrice) || 0) * Math.max(1, Math.floor(Number(qty) || 1)),
+                        currency
+                      )}
+                    </p>
+                    <p className="mt-2 text-sm text-muted">{t("quickSale.salePriceHint")}</p>
+                  </>
+                ) : (
+                  <>
+                    <label className="mb-2 block text-sm text-secondary" htmlFor="quick-qty">
+                      {t("quickSale.qty")}
+                    </label>
+                    <Input
+                      id="quick-qty"
+                      ref={qtyRef}
+                      type="number"
+                      min={1}
+                      value={qty}
+                      className="h-14 text-lg"
+                      onChange={(event) => setQty(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key !== "Enter") return;
+                        event.preventDefault();
+                        acceptQty();
+                      }}
+                    />
+                    <p className="mt-3 text-sm text-muted">{t("quickSale.qtyHint")}</p>
+                  </>
+                )}
+                <div className="mt-4">
                   <Button
                     type="button"
                     size="sm"
@@ -391,30 +451,13 @@ export function QuickSaleScreen() {
                       setPickedColor("");
                       setPickedSize("");
                       setPrice("");
+                      setQty("1");
                       setStep("article");
                     }}
                   >
                     {t("quickSale.changeArticle")}
                   </Button>
                 </div>
-                <label className="mb-2 mt-5 block text-sm text-secondary" htmlFor="quick-qty">
-                  {t("quickSale.qty")}
-                </label>
-                <Input
-                  id="quick-qty"
-                  ref={qtyRef}
-                  type="number"
-                  min={1}
-                  value={qty}
-                  className="h-14 text-lg"
-                  onChange={(event) => setQty(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key !== "Enter") return;
-                    event.preventDefault();
-                    confirmQty();
-                  }}
-                />
-                <p className="mt-3 text-sm text-muted">{t("quickSale.qtyHint")}</p>
               </form>
             )}
           </div>
@@ -442,7 +485,7 @@ export function QuickSaleScreen() {
                     <p className="text-sm font-semibold">{item.name}</p>
                     <p className="font-mono text-[11px] text-muted">{item.articleNumber}</p>
                     <p className="text-[11px] text-secondary">
-                      {item.color} · {item.size} · {t("pos.qty")} {item.quantity}
+                      {item.color} · {item.size} · {t("pos.qty")} {item.quantity} · {formatMoney(item.unitPrice, currency)}
                     </p>
                   </div>
                   <button
