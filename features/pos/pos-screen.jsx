@@ -360,12 +360,17 @@ export function PosScreen() {
                 )}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div>
+                  <div className="flex items-start gap-2">
+                    {item.image ? (
+                      <img src={item.image} alt="" className="h-12 w-10 rounded-[8px] object-cover" />
+                    ) : null}
+                    <div>
                     <p className="text-sm font-semibold">{item.name}</p>
                     <p className="font-mono text-[11px] text-muted">{item.articleNumber}</p>
                     <p className="text-[11px] text-secondary">
                       {item.color} · {item.size}
                     </p>
+                    </div>
                   </div>
                   <button
                     className="text-error"

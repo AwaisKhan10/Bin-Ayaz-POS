@@ -6,6 +6,7 @@ import { APP_CONFIG } from "@/config/app";
 import { uniqueId } from "@/lib/utils";
 import { maxDiscountPercent } from "@/lib/permissions";
 import { variantKey } from "@/lib/variants";
+import { colorImage } from "@/lib/product-media";
 
 function emptyDiscount() {
   return { type: "fixed", value: 0 };
@@ -50,6 +51,7 @@ export const useCartStore = create(
           quantity: 1,
           discount: emptyDiscount(),
           stock: pick?.stock ?? product.stock,
+          image: pick?.image || colorImage(product, color) || "",
         };
         void role;
         set((state) => ({ items: [...state.items, item] }));

@@ -22,8 +22,6 @@ import { editableMatrix, groupedStock, matrixFor, totalStock } from "@/lib/varia
 
 const COLOR_PRESETS = ["Black", "White", "Navy", "Charcoal", "Brown", "Olive", "Grey", "Beige", "Maroon", "Burgundy", "Camel", "Ivory"];
 const SIZE_PRESETS = ["XS", "S", "M", "L", "XL", "XXL", "XXXL", "One Size"];
-const MAX_IMAGES = 6;
-
 const empty = {
   name: "",
   articleNumber: "",
@@ -145,6 +143,7 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
   const { t } = useI18n();
   const role = useAuthStore((s) => s.user?.role);
   const products = useDataStore((s) => s.products);
+  const sales = useDataStore((s) => s.sales);
   const categories = useDataStore((s) => s.categories);
   const showCost = canViewCostPrice(role);
   const fileRef = useRef(null);
@@ -153,12 +152,68 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
   const [cells, setCells] = useState([]);
   const [unsplitHint, setUnsplitHint] = useState(false);
   const [images, setImages] = useState([]);
+  const [colorImages, setColorImages] = useState([]);
+  const imageColorRef = useRef("");
   const [colorError, setColorError] = useState("");
   const [sizeError, setSizeError] = useState("");
+  const [existingId, setExistingId] = useState(null);
   const form = useForm({
     resolver: zodResolver(productSchema),
     defaultValues: empty,
   });
+
+  const fillFromProduct = (current) => {
+    if (!current) return;
+    form.reset(current);
+    const nextColors = splitList(current.color, current.colors);
+    const nextSizes = splitList(current.size, current.sizes);
+    setColors(nextColors);
+    setSizes(nextSizes);
+    setCells(editableMatrix(current, nextColors, nextSizes));
+    setUnsplitHint(
+      !(Array.isArray(current.variants) && current.variants.length) &&
+        nextColors.length * nextSizes.length > 1 &&
+        Number(current.stock) > 0
+    );
+    const uploaded = [...(current.images ?? [])];
+    if (current.image && !uploaded.includes(current.image)) uploaded.unshift(current.image);
+    setImages(uploaded.filter((src) => src && !String(src).startsWith("/products/")));
+    setColorImages(
+      (Array.isArray(current.colorImages) ? current.colorImages : [])
+        .map((row) => ({ color: String(row.color || "").trim(), image: row.image || "" }))
+        .filter((row) => row.color && row.image)
+    );
+    setColorError("");
+    setSizeError("");
+  };
+
+  const loadArticle = (raw) => {
+    if (editing !== "new") return;
+    const query = String(raw || "").trim();
+    if (!query) {
+      setExistingId(null);
+      return;
+    }
+    const found = productService.findByArticle(query);
+    if (!found) {
+      if (existingId) {
+        form.reset({ ...empty, articleNumber: query });
+        setColors([]);
+        setSizes([]);
+        setCells([]);
+        setUnsplitHint(false);
+        setImages([]);
+        setColorImages([]);
+        setColorError("");
+        setSizeError("");
+      }
+      setExistingId(null);
+      return;
+    }
+    setExistingId(found.id);
+    fillFromProduct(found);
+    form.setValue("articleNumber", found.articleNumber);
+  };
 
   useEffect(() => {
     if (!editing) return;
@@ -169,28 +224,20 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
       setCells([]);
       setUnsplitHint(false);
       setImages([]);
+      setColorImages([]);
       setColorError("");
       setSizeError("");
+      setExistingId(null);
       return;
     }
+    setExistingId(null);
     const current = productService.get(editing);
-    form.reset(current ?? empty);
-    const nextColors = splitList(current?.color, current?.colors);
-    const nextSizes = splitList(current?.size, current?.sizes);
-    setColors(nextColors);
-    setSizes(nextSizes);
-    setCells(editableMatrix(current, nextColors, nextSizes));
-    setUnsplitHint(
-      !(Array.isArray(current?.variants) && current.variants.length) &&
-        nextColors.length * nextSizes.length > 1 &&
-        Number(current?.stock) > 0
-    );
-    const uploaded = [...(current?.images ?? [])];
-    if (current?.image && !uploaded.includes(current.image)) uploaded.unshift(current.image);
-    setImages(uploaded.filter((src) => src && !String(src).startsWith("/products/")));
-    setColorError("");
-    setSizeError("");
-  }, [editing, form, products]);
+    if (!current) {
+      form.reset(empty);
+      return;
+    }
+    fillFromProduct(current);
+  }, [editing, form]);
 
   useEffect(() => {
     form.setValue("stock", totalStock(cells));
@@ -214,15 +261,22 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
       setSizeError(t("products.needSize"));
       return;
     }
+    const targetId = editing === "new" ? existingId : editing;
     const taken = products.some(
       (p) =>
         p.articleNumber.toLowerCase() === values.articleNumber.toLowerCase() &&
-        p.id !== editing
+        p.id !== targetId
     );
     if (taken) {
       toast.error(t("validation.articleTaken"));
       return;
     }
+    const photos = colors
+      .map((color) => ({
+        color,
+        image: colorImages.find((row) => row.color.toLowerCase() === color.toLowerCase())?.image || "",
+      }))
+      .filter((row) => row.image);
     const payload = {
       ...values,
       color: colors.join(", "),
@@ -231,45 +285,80 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
       sizes,
       variants: cells,
       stock: totalStock(cells),
-      images,
-      image: images[0] ?? null,
+      colorImages: photos,
+      images: photos.length ? photos.map((row) => row.image) : images,
+      image: photos[0]?.image ?? images[0] ?? null,
     };
-    const saved =
-      editing === "new" ? productService.create(payload) : productService.update(editing, payload);
-    toast.success(editing === "new" ? t("products.created") : t("products.updated"));
+    const saved = targetId ? productService.update(targetId, payload) : productService.create(payload);
+    toast.success(targetId ? t("products.updated") : t("products.created"));
     onClose?.();
     onSaved?.(saved);
   };
 
-  const addFiles = async (fileList) => {
-    const files = [...(fileList ?? [])].filter((file) => file.type.startsWith("image/"));
-    if (!files.length) {
+  const productId = editing === "new" ? existingId : editing;
+
+  const colorHasSales = (color) => {
+    if (!productId) return false;
+    const key = String(color || "").trim().toLowerCase();
+    return sales.some((sale) =>
+      (sale.items ?? []).some(
+        (item) => item.productId === productId && String(item.color || "").trim().toLowerCase() === key
+      )
+    );
+  };
+
+  const photoFor = (color) =>
+    colorImages.find((row) => row.color.toLowerCase() === String(color || "").toLowerCase())?.image || "";
+
+  const setPhoto = (color, image) => {
+    setColorImages((current) => {
+      const rest = current.filter((row) => row.color.toLowerCase() !== color.toLowerCase());
+      return image ? [...rest, { color, image }] : rest;
+    });
+  };
+
+  const addColorPhoto = async (fileList) => {
+    const file = [...(fileList ?? [])].find((item) => item.type.startsWith("image/"));
+    const color = imageColorRef.current;
+    if (!file || !color) {
       toast.error(t("products.imageFailed"));
       return;
     }
-    const room = MAX_IMAGES - images.length;
-    const next = [];
-    for (const file of files.slice(0, room)) {
-      try {
-        next.push(await compressImage(file));
-      } catch {
-        toast.error(t("products.imageFailed"));
-      }
+    try {
+      setPhoto(color, await compressImage(file));
+    } catch {
+      toast.error(t("products.imageFailed"));
     }
-    if (next.length) setImages((current) => [...current, ...next].slice(0, MAX_IMAGES));
   };
 
   return (
     <Modal
       open={Boolean(editing)}
       onOpenChange={(open) => !open && onClose?.()}
-      title={editing === "new" ? t("products.create") : t("products.edit")}
+      title={editing === "new" && !existingId ? t("products.create") : t("products.edit")}
       wide
     >
       <form className="grid gap-3 sm:grid-cols-2" onSubmit={form.handleSubmit(onSubmit)}>
+        <Field
+          className="sm:col-span-2"
+          label={t("products.article")}
+          error={form.formState.errors.articleNumber ? t(form.formState.errors.articleNumber.message) : ""}
+        >
+          <Input
+            {...form.register("articleNumber", {
+              onBlur: (event) => loadArticle(event.target.value),
+            })}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" || editing !== "new") return;
+              event.preventDefault();
+              loadArticle(event.currentTarget.value);
+            }}
+          />
+          <p className="mt-1.5 text-[11px] text-muted">{t("products.articleHint")}</p>
+          {existingId ? <p className="mt-1 text-sm text-success">{t("products.articleExists")}</p> : null}
+        </Field>
         {[
           ["name", "products.name"],
-          ["articleNumber", "products.article"],
           ["barcode", "products.barcode"],
           ["brand", "products.brand"],
         ].map(([name, label]) => (
@@ -290,10 +379,19 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
           suggestions={colorSuggestions}
           error={colorError}
           onChange={(next) => {
-            setColors(next);
-            setCells((prev) => matrixFor(next, sizes, prev));
+            const removed = colors.filter(
+              (color) => !next.some((item) => item.toLowerCase() === color.toLowerCase())
+            );
+            const blocked = removed.filter((color) => colorHasSales(color));
+            const kept = blocked.length ? uniqueLabels([...next, ...blocked]) : next;
+            if (blocked.length) toast.error(t("products.colorHasSales"));
+            setColors(kept);
+            setCells((prev) => matrixFor(kept, sizes, prev));
+            setColorImages((current) =>
+              current.filter((row) => kept.some((color) => color.toLowerCase() === row.color.toLowerCase()))
+            );
             setColorError("");
-            form.setValue("color", next[0] || "Black");
+            form.setValue("color", kept[0] || "Black");
           }}
         />
         <MultiValueField
@@ -410,35 +508,76 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
             ref={fileRef}
             type="file"
             accept="image/*"
-            multiple
             className="sr-only"
             onChange={(event) => {
-              addFiles(event.target.files);
+              addColorPhoto(event.target.files);
               event.target.value = "";
             }}
           />
-          <Button type="button" variant="outline" onClick={() => fileRef.current?.click()}>
-            <ImagePlus className="h-4 w-4" />
-            {t("products.addImages")}
-          </Button>
-          <p className="mt-1.5 text-[11px] text-muted">{t("products.imagesHint")}</p>
-          {images.length ? (
-            <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
-              {images.map((src, index) => (
-                <div key={`${index}-${src.slice(0, 24)}`} className="relative aspect-square overflow-hidden rounded-[10px] border border-border">
-                  <img src={src} alt="" className="h-full w-full object-cover" />
-                  <button
-                    type="button"
-                    aria-label={t("products.removeImage")}
-                    className="absolute end-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white"
-                    onClick={() => setImages((current) => current.filter((_, itemIndex) => itemIndex !== index))}
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ))}
+          <p className="text-[11px] text-muted">{t("products.imagesHint")}</p>
+          {colors.length ? (
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full min-w-[280px] text-sm">
+                <thead>
+                  <tr>
+                    <th className="px-2 py-1 text-start text-[11px] uppercase text-muted">{t("products.color")}</th>
+                    <th className="px-2 py-1 text-start text-[11px] uppercase text-muted">{t("products.image")}</th>
+                    <th className="px-2 py-1 text-start text-[11px] uppercase text-muted">{t("products.stockTotal")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {colors.map((color) => {
+                    const photo = photoFor(color);
+                    const rowTotal = cells
+                      .filter((cell) => cell.color.toLowerCase() === color.toLowerCase())
+                      .reduce((sum, cell) => sum + (Number(cell.stock) || 0), 0);
+                    return (
+                      <tr key={color}>
+                        <td className="px-2 py-2 font-medium">{color}</td>
+                        <td className="px-2 py-2">
+                          <div className="flex items-center gap-2">
+                            {photo ? (
+                              <span className="relative h-12 w-12 overflow-hidden rounded-[8px] border border-border">
+                                <img src={photo} alt={color} className="h-full w-full object-cover" />
+                              </span>
+                            ) : (
+                              <span className="flex h-12 w-12 items-center justify-center rounded-[8px] border border-dashed border-border text-muted">
+                                <ImagePlus className="h-4 w-4" />
+                              </span>
+                            )}
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                imageColorRef.current = color;
+                                fileRef.current?.click();
+                              }}
+                            >
+                              {photo ? t("products.addImages") : t("products.addImages")}
+                            </Button>
+                            {photo ? (
+                              <button
+                                type="button"
+                                aria-label={t("products.removeImage")}
+                                className="text-error"
+                                onClick={() => setPhoto(color, "")}
+                              >
+                                <X className="h-4 w-4" />
+                              </button>
+                            ) : null}
+                          </div>
+                        </td>
+                        <td className="px-2 py-2 font-semibold">{rowTotal}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-          ) : null}
+          ) : (
+            <p className="mt-2 text-sm text-muted">{t("products.needColor")}</p>
+          )}
         </Field>
         <Field label={t("products.description")} className="sm:col-span-2">
           <Textarea className="sm:col-span-2" {...form.register("description")} />

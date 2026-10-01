@@ -35,7 +35,7 @@ import {
 import { formatMoney } from "@/lib/currency";
 import { formatDate } from "@/lib/format";
 import { stockStatus } from "@/mock/products";
-import { colorHex, isUploadedImage, productGallery, relatedStyles } from "@/lib/product-media";
+import { colorHex, galleryFor, isUploadedImage, relatedStyles } from "@/lib/product-media";
 import { cn } from "@/lib/utils";
 import { ROUTES, productPath } from "@/constants/routes";
 import { groupedStock, splitLabels, stockRows, totalStock } from "@/lib/variants";
@@ -165,7 +165,7 @@ export function ProductDetailScreen() {
     () => (product ? productService.variants(product) : []),
     [product, products]
   );
-  const gallery = productGallery(product);
+  const gallery = product ? galleryFor(product, selectedColor) : [];
   const category = categories.find((c) => c.id === product?.categoryId);
   const status = product ? stockStatus(product) : "out";
   const showCost = canViewCostPrice(role);
@@ -191,7 +191,7 @@ export function ProductDetailScreen() {
 
   useEffect(() => {
     setActiveImage(0);
-  }, [id]);
+  }, [id, selectedColor]);
 
   useEffect(() => {
     setSelectedColor(articleColors.length === 1 ? articleColors[0] : "");
@@ -287,12 +287,14 @@ export function ProductDetailScreen() {
       <div className="grid items-start gap-8 lg:grid-cols-[minmax(280px,420px)_minmax(0,1fr)] xl:grid-cols-[minmax(320px,480px)_minmax(0,1fr)]">
         <section>
           <div className="relative h-[min(68vh,560px)] overflow-hidden rounded-[16px] border border-border bg-surface-2">
-            <GalleryImage
-              src={gallery[activeImage] ?? gallery[0]}
-              alt={product.name}
-              priority
-              sizes="(max-width: 1024px) 100vw, 480px"
-            />
+            {gallery[activeImage] ?? gallery[0] ? (
+              <GalleryImage
+                src={gallery[activeImage] ?? gallery[0]}
+                alt={selectedColor ? `${product.name} ${selectedColor}` : product.name}
+                priority
+                sizes="(max-width: 1024px) 100vw, 480px"
+              />
+            ) : null}
             <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/55 to-transparent p-4">
               <div className="flex flex-wrap items-center gap-2">
                 <StockBadge

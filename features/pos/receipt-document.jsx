@@ -64,6 +64,9 @@ export function ReceiptDocument({ sale, style = "a4", id = "invoice-print" }) {
         </p>
         {(sale.items || []).map((item, idx) => (
           <div key={`${item.productId}-${idx}`} style={{ borderTop: `1px solid ${LINE}`, padding: "8px 0" }}>
+            {item.image ? (
+              <img src={item.image} alt="" width={48} height={60} style={{ objectFit: "cover", borderRadius: 4, marginBottom: 4 }} />
+            ) : null}
             <div>{item.name}</div>
             <div style={{ fontSize: 10, color: MUTED }}>
               {item.articleNumber} · {item.color} · {item.size}
@@ -224,6 +227,15 @@ export function ReceiptDocument({ sale, style = "a4", id = "invoice-print" }) {
           {(sale.items || []).map((item, idx) => (
             <tr key={`${item.productId}-${idx}`}>
               <td style={{ padding: "10px 6px", borderBottom: `1px solid ${LINE}` }}>
+                {item.image ? (
+                  <img
+                    src={item.image}
+                    alt=""
+                    width={40}
+                    height={48}
+                    style={{ objectFit: "cover", borderRadius: 4, display: "block", marginBottom: 4 }}
+                  />
+                ) : null}
                 {item.name}
                 <div style={{ fontSize: 11, color: MUTED }}>
                   {item.color} / {item.size}

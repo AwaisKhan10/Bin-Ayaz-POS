@@ -31,7 +31,14 @@ import { useReceiptDownload } from "@/hooks/use-receipt-download";
 function duplicateSale(sale, router) {
   sale.items.forEach((item) => {
     const product = useDataStore.getState().products.find((p) => p.id === item.productId);
-    if (product) useCartStore.getState().addProduct(product);
+    if (product) {
+      useCartStore.getState().addProduct(product, undefined, {
+        color: item.color,
+        size: item.size,
+        image: item.image,
+        stock: product.stock,
+      });
+    }
   });
   useCartStore.getState().setSalesmanId(sale.salesmanId || "");
   router.push(ROUTES.pos);

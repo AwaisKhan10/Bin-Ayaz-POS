@@ -95,6 +95,7 @@ export const salesService = {
         costPrice: i.costPrice,
         quantity: i.quantity,
         discount: i.discount,
+        image: i.image || "",
         returnedQty: 0,
       })),
     };

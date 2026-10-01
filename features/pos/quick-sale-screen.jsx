@@ -20,6 +20,7 @@ import { applyBillTotal, cartTotals, changeDue, itemFinalAmount } from "@/lib/ca
 import { formatMoney } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import { findStock, groupedStock, splitLabels, stockRows, totalStock, variantKey } from "@/lib/variants";
+import { colorImage } from "@/lib/product-media";
 
 export function QuickSaleScreen() {
   const { t } = useI18n();
@@ -159,6 +160,7 @@ export function QuickSaleScreen() {
       color: pickedColor,
       size: pickedSize,
       stock: selectedAvailable,
+      image: colorImage(pending, pickedColor),
     });
     const line = useCartStore.getState().items.find(
       (item) =>
@@ -329,21 +331,38 @@ export function QuickSaleScreen() {
                     <p className="mt-2 text-sm text-secondary">
                       {t("quickSale.articleStock")}: <span className="font-semibold text-foreground">{articleTotal}</span>
                     </p>
+                    {pickedColor && colorImage(pending, pickedColor) ? (
+                      <div className="mt-4 flex items-center gap-3">
+                        <img
+                          src={colorImage(pending, pickedColor)}
+                          alt={pickedColor}
+                          className="h-20 w-16 rounded-[10px] border border-border object-cover"
+                        />
+                        <p className="text-sm font-semibold">{pickedColor}</p>
+                      </div>
+                    ) : null}
                     <p className="mb-2 mt-4 text-sm text-secondary">{t("quickSale.pickColor")}</p>
                     <div className="flex flex-wrap gap-2">
                       {pendingColors.map((color) => {
                         const count = colorCounts.find((item) => item.label === color)?.stock;
                         const selected = variantKey(pickedColor, "") === variantKey(color, "");
+                        const photo = colorImage(pending, color);
+                        const blocked = count === 0 && pendingRows.length > 0 && !settings.allowNegativeStock;
                         return (
                           <button
                             key={color}
                             type="button"
+                            disabled={blocked}
                             className={cn(
-                              "rounded-full border px-3 py-1.5 text-sm",
-                              selected ? "border-brand bg-brand text-on-brand" : "border-border"
+                              "flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm",
+                              selected ? "border-brand bg-brand text-on-brand" : "border-border",
+                              blocked && "cursor-not-allowed opacity-40"
                             )}
                             onClick={() => setPickedColor(color)}
                           >
+                            {photo ? (
+                              <img src={photo} alt="" className="h-6 w-6 rounded-full object-cover" />
+                            ) : null}
                             {color}
                             {count !== undefined ? ` · ${count}` : ""}
                           </button>
@@ -355,13 +374,16 @@ export function QuickSaleScreen() {
                       {pendingSizes.map((size) => {
                         const count = sizeCounts.find((item) => item.label === size)?.stock;
                         const selected = variantKey("", pickedSize) === variantKey("", size);
+                        const blocked = count === 0 && pendingRows.length > 0 && !settings.allowNegativeStock;
                         return (
                           <button
                             key={size}
                             type="button"
+                            disabled={blocked}
                             className={cn(
                               "rounded-[10px] border px-3 py-2 text-sm font-medium",
-                              selected ? "border-brand bg-brand text-on-brand" : "border-border"
+                              selected ? "border-brand bg-brand text-on-brand" : "border-border",
+                              blocked && "cursor-not-allowed opacity-40"
                             )}
                             onClick={() => setPickedSize(size)}
                           >
@@ -481,12 +503,17 @@ export function QuickSaleScreen() {
             items.map((item) => (
               <div key={item.id} className="ticket-line rounded-[12px] p-3">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
+                  <div className="flex items-start gap-2">
+                    {item.image ? (
+                      <img src={item.image} alt="" className="h-12 w-10 rounded-[8px] object-cover" />
+                    ) : null}
+                    <div>
                     <p className="text-sm font-semibold">{item.name}</p>
                     <p className="font-mono text-[11px] text-muted">{item.articleNumber}</p>
                     <p className="text-[11px] text-secondary">
                       {item.color} · {item.size} · {t("pos.qty")} {item.quantity} · {formatMoney(item.unitPrice, currency)}
                     </p>
+                    </div>
                   </div>
                   <button
                     className="text-error"
