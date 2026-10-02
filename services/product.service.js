@@ -4,6 +4,7 @@ import { useCartStore } from "@/store/cart.store";
 import { useDataStore } from "@/store/data.store";
 import { stockStatus } from "@/mock/products";
 import { COLLECTIONS, deleteCloudDoc, upsertCloudDoc } from "@/lib/firebase/cloud";
+import { normalizeBarcode } from "@/lib/barcode";
 
 function pushProduct(product) {
   useDataStore.getState().upsertProduct(product);
@@ -11,6 +12,14 @@ function pushProduct(product) {
     console.error("product sync", error)
   );
   return product;
+}
+
+function shapeProduct(payload) {
+  return {
+    ...payload,
+    barcode: normalizeBarcode(payload.barcode),
+    articleNumber: String(payload.articleNumber || "").trim(),
+  };
 }
 
 export const productService = {
@@ -47,10 +56,11 @@ export const productService = {
   },
 
   create(payload) {
+    const shaped = shapeProduct(payload);
     const product = {
-      ...payload,
+      ...shaped,
       id: uniqueId("prd"),
-      image: payload.image ?? null,
+      image: shaped.image ?? null,
       updatedAt: new Date().toISOString(),
     };
     pushProduct(product);
@@ -66,7 +76,8 @@ export const productService = {
   update(id, payload) {
     const current = this.get(id);
     if (!current) return null;
-    const next = { ...current, ...payload, id, updatedAt: new Date().toISOString() };
+    const shaped = shapeProduct({ ...current, ...payload });
+    const next = { ...current, ...shaped, id, updatedAt: new Date().toISOString() };
     pushProduct(next);
     const user = useAuthStore.getState().user;
     const priceChanged = payload.salePrice !== undefined && payload.salePrice !== current.salePrice;

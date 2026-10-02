@@ -47,6 +47,7 @@ import { stockStatus } from "@/mock/products";
 import { useBarcodeBuffer, useDebouncedValue, useScanAutoSubmit } from "@/hooks/use-barcode";
 import { cn } from "@/lib/utils";
 import { ProductThumb } from "@/components/products/product-thumb";
+import { normalizeBarcode } from "@/lib/barcode";
 
 export function PosScreen() {
   const { t } = useI18n();
@@ -109,24 +110,16 @@ export function PosScreen() {
 
   const addByQuery = useCallback(
     (raw) => {
-      const code = String(raw || "").trim();
+      const code = normalizeBarcode(raw) || String(raw || "").trim();
       if (!code) return;
       const now = Date.now();
       // Scanner Enter + auto-submit can fire together — ignore duplicates.
       if (lastScanRef.current.code === code && now - lastScanRef.current.at < 900) return;
       lastScanRef.current = { code, at: now };
 
-      const needle = code.toLowerCase();
-      const product =
-        productService.findByArticle(code) ||
-        productService.search(code).find(
-          (p) =>
-            String(p.articleNumber || "").toLowerCase() === needle ||
-            String(p.barcode || "").toLowerCase() === needle
-        ) ||
-        (code.length >= 6 ? null : productService.search(code)[0]);
-      if (!product) {
-        toast.error(t("pos.noMatch"));
+      const product = productService.findByArticle(raw) || productService.findByArticle(code);
+      if (!product || product.status !== "active") {
+        toast.error(`${t("pos.noMatch")} (${String(raw || "").trim() || code})`);
         setQuery("");
         return;
       }

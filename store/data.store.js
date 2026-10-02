@@ -7,6 +7,7 @@ import { uniqueId } from "@/lib/utils";
 import { applyBillTotal, cartTotals } from "@/lib/calculations";
 import { applySaleStock, withVariantStock } from "@/lib/variants";
 import { roundMoney } from "@/lib/currency";
+import { barcodeCandidates, normalizeBarcode } from "@/lib/barcode";
 import {
   remainingQty,
   saleNetTotal,
@@ -160,14 +161,15 @@ export const useDataStore = create(
       setCategories: (categories) => set({ categories: Array.isArray(categories) ? categories : [] }),
 
       getProductByArticle: (query) => {
-        const q = String(query || "").trim().toLowerCase();
-        if (!q) return null;
+        const candidates = barcodeCandidates(query);
+        if (!candidates.length) return null;
+        const products = get().products;
         return (
-          get().products.find(
-            (p) =>
-              String(p.articleNumber || "").toLowerCase() === q ||
-              String(p.barcode || "").toLowerCase() === q
-          ) ?? null
+          products.find((p) => {
+            const article = normalizeBarcode(p.articleNumber);
+            const barcode = normalizeBarcode(p.barcode);
+            return candidates.some((c) => c === article || c === barcode);
+          }) ?? null
         );
       },
 
@@ -175,12 +177,19 @@ export const useDataStore = create(
         const q = String(query || "").trim().toLowerCase();
         const products = get().products.filter((p) => p.status === "active");
         if (!q) return products;
-        return products.filter((p) =>
-          [p.name, p.articleNumber, p.barcode, p.color, p.size, p.brand]
+        const needle = normalizeBarcode(q);
+        return products.filter((p) => {
+          const blob = [p.name, p.articleNumber, p.barcode, p.color, p.size, p.brand]
             .join(" ")
-            .toLowerCase()
-            .includes(q)
-        );
+            .toLowerCase();
+          if (blob.includes(q)) return true;
+          if (!needle) return false;
+          return (
+            normalizeBarcode(p.articleNumber).includes(needle) ||
+            normalizeBarcode(p.barcode).includes(needle) ||
+            barcodeCandidates(p.barcode).some((c) => c === needle)
+          );
+        });
       },
 
       enrichSale: (sale) => {

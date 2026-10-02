@@ -21,6 +21,8 @@ import { formatMoney } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import { findStock, groupedStock, splitLabels, stockRows, totalStock, variantKey } from "@/lib/variants";
 import { colorImage } from "@/lib/product-media";
+import { normalizeBarcode } from "@/lib/barcode";
+import { useBarcodeBuffer, useScanAutoSubmit } from "@/hooks/use-barcode";
 
 export function QuickSaleScreen() {
   const { t } = useI18n();
@@ -106,18 +108,48 @@ export function QuickSaleScreen() {
     setSelectedSizes(sizes.length === 1 ? [sizes[0]] : []);
   };
 
-  const confirmArticle = () => {
-    const product = productService.findByArticle(article);
+  const confirmArticle = useCallback(() => {
+    const raw = articleRef.current?.value ?? article;
+    const product = productService.findByArticle(raw);
     if (!product || product.status !== "active") {
-      toast.error(t("pos.noMatch"));
+      toast.error(`${t("pos.noMatch")} (${String(raw || "").trim() || "—"})`);
       return;
     }
+    setArticle(normalizeBarcode(raw) || String(raw || "").trim());
     setPending(product);
     resetSelection(product);
     setPrice("");
     setQty("1");
     setStep("details");
-  };
+    toast.success(`${t("pos.addedNow")} · ${product.name}`);
+  }, [article, t]);
+
+  const handleArticleScan = useCallback(
+    (raw) => {
+      if (step !== "article") return;
+      const code = String(raw || "").trim();
+      if (!code) return;
+      setArticle(code);
+      // Defer so input value is current for confirmArticle / DOM read.
+      requestAnimationFrame(() => {
+        const product = productService.findByArticle(code);
+        if (!product || product.status !== "active") {
+          toast.error(`${t("pos.noMatch")} (${code})`);
+          return;
+        }
+        setPending(product);
+        resetSelection(product);
+        setPrice("");
+        setQty("1");
+        setStep("details");
+        toast.success(`${t("pos.addedNow")} · ${product.name}`);
+      });
+    },
+    [step, t]
+  );
+
+  useBarcodeBuffer(handleArticleScan, step === "article");
+  useScanAutoSubmit(article, handleArticleScan, { minLength: 6, idleMs: 160 });
 
   const pendingRows = pending ? stockRows(pending) : [];
   const pendingColors = pending ? splitLabels(pending.color, pending.colors) : [];
@@ -324,6 +356,7 @@ export function QuickSaleScreen() {
               value={code}
               inputMode="numeric"
               autoComplete="off"
+              data-no-scan="true"
               placeholder="11"
               className="h-14 text-lg"
               onChange={(event) => setCode(event.target.value)}
@@ -382,13 +415,15 @@ export function QuickSaleScreen() {
                   ref={articleRef}
                   value={article}
                   autoComplete="off"
-                  placeholder="BA-SH-1001"
+                  placeholder={t("quickSale.articlePlaceholder")}
                   className="h-14 font-mono text-lg"
                   onChange={(event) => setArticle(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key !== "Enter") return;
                     event.preventDefault();
-                    confirmArticle();
+                    const live = String(event.currentTarget.value || "").trim();
+                    if (live) setArticle(live);
+                    handleArticleScan(live || article);
                   }}
                 />
                 <p className="mt-3 text-sm text-muted">{t("quickSale.articleHint")}</p>
