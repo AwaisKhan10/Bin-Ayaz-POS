@@ -44,7 +44,7 @@ import {
 } from "@/lib/calculations";
 import { formatMoney } from "@/lib/currency";
 import { stockStatus } from "@/mock/products";
-import { useBarcodeBuffer, useDebouncedValue } from "@/hooks/use-barcode";
+import { useBarcodeBuffer, useDebouncedValue, useScanAutoSubmit } from "@/hooks/use-barcode";
 import { cn } from "@/lib/utils";
 import { ProductThumb } from "@/components/products/product-thumb";
 
@@ -105,29 +105,42 @@ export function PosScreen() {
     return list.slice(0, 24);
   }, [products, categoryId, debounced]);
 
+  const lastScanRef = useRef({ code: "", at: 0 });
+
   const addByQuery = useCallback(
     (raw) => {
+      const code = String(raw || "").trim();
+      if (!code) return;
+      const now = Date.now();
+      // Scanner Enter + auto-submit can fire together — ignore duplicates.
+      if (lastScanRef.current.code === code && now - lastScanRef.current.at < 900) return;
+      lastScanRef.current = { code, at: now };
+
+      const needle = code.toLowerCase();
       const product =
-        productService.findByArticle(raw) ||
-        productService.search(raw).find(
+        productService.findByArticle(code) ||
+        productService.search(code).find(
           (p) =>
-            p.articleNumber.toLowerCase() === String(raw).trim().toLowerCase() ||
-            p.barcode === String(raw).trim()
+            String(p.articleNumber || "").toLowerCase() === needle ||
+            String(p.barcode || "").toLowerCase() === needle
         ) ||
-        productService.search(raw)[0];
+        (code.length >= 6 ? null : productService.search(code)[0]);
       if (!product) {
         toast.error(t("pos.noMatch"));
+        setQuery("");
         return;
       }
       const rows = stockRows(product);
       if (rows.length > 1) {
         toast.message(t("quickSale.pickOnQuickSale"));
+        setQuery("");
         return;
       }
       const pick = rows[0];
       const available = pick ? pick.stock : product.stock;
       if (available <= 0 && !settings.allowNegativeStock) {
         toast.error(t("pos.outOfStock"));
+        setQuery("");
         return;
       }
       useCartStore.getState().addProduct(
@@ -143,9 +156,11 @@ export function PosScreen() {
       setAddedId(product.id);
       clearTimeout(addedTimer.current);
       addedTimer.current = setTimeout(() => setAddedId(null), 1600);
-      toast.success(t("pos.added"));
+      toast.success(`${t("pos.added")} · ${product.name}`);
       setQuery("");
+      setScanning(true);
       requestAnimationFrame(() => {
+        searchRef.current?.focus();
         const node = line
           ? ticketScrollRef.current?.querySelector(`[data-line="${line.id}"]`)
           : null;
@@ -155,7 +170,8 @@ export function PosScreen() {
     [role, settings.allowNegativeStock, t]
   );
 
-  useBarcodeBuffer((code) => addByQuery(code), true);
+  useBarcodeBuffer(addByQuery, true);
+  useScanAutoSubmit(query, addByQuery, { minLength: 6, idleMs: 160 });
 
   const complete = useCallback(() => {
     const state = useCartStore.getState();
@@ -193,9 +209,16 @@ export function PosScreen() {
   }, [settings.taxPercent, showOriginalPrice, t]);
 
   useEffect(() => {
+    setScanning(true);
+    const id = requestAnimationFrame(() => searchRef.current?.focus());
+    return () => cancelAnimationFrame(id);
+  }, []);
+
+  useEffect(() => {
     const onKey = (event) => {
       if (event.key === "F2") {
         event.preventDefault();
+        setScanning(true);
         searchRef.current?.focus();
       }
       if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
@@ -218,10 +241,14 @@ export function PosScreen() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t("pos.searchPlaceholder")}
+              autoComplete="off"
+              inputMode="search"
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
-                  addByQuery(query || results[0]?.articleNumber);
+                  // Use live DOM value — USB scanners type faster than React state updates.
+                  const live = String(e.currentTarget.value || "").trim();
+                  addByQuery(live || results[0]?.articleNumber);
                 }
                 if (e.key === "Escape") setQuery("");
               }}
@@ -231,6 +258,7 @@ export function PosScreen() {
             variant={scanning ? "primary" : "secondary"}
             onClick={() => {
               setScanning(true);
+              setQuery("");
               searchRef.current?.focus();
               toast.message(t("pos.scanning"));
             }}

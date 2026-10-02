@@ -165,8 +165,8 @@ export const useDataStore = create(
         return (
           get().products.find(
             (p) =>
-              p.articleNumber.toLowerCase() === q ||
-              p.barcode.toLowerCase() === q
+              String(p.articleNumber || "").toLowerCase() === q ||
+              String(p.barcode || "").toLowerCase() === q
           ) ?? null
         );
       },

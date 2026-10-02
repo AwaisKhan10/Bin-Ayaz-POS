@@ -199,7 +199,7 @@ export const en = {
     cost: "Cost",
     profit: "Profit",
     available: "Available",
-    noMatch: "No product found for that article.",
+    noMatch: "No product found for that article or barcode.",
     added: "Added to ticket",
     addedNow: "Added",
     showOriginalPrice: "Show original price on receipt",

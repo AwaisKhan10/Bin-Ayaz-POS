@@ -199,7 +199,7 @@ export const ur = {
     cost: "لاگت",
     profit: "منافع",
     available: "دستیاب",
-    noMatch: "اس آرٹیکل کا پروڈکٹ نہیں ملا۔",
+    noMatch: "اس آرٹیکل/بارکوڈ کا پروڈکٹ نہیں ملا۔",
     added: "بل میں شامل ہو گیا",
     addedNow: "شامل ہو گیا",
     showOriginalPrice: "رسید پر اصل قیمت دکھائیں",
