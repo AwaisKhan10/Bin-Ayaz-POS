@@ -15,4 +15,4 @@ Owner login:
 
 | Role | Name | Email | Password |
 | --- | --- | --- | --- |
-| Owner | Muhammad Kamran | admin@binayazfashion.com | BinAyaz@Owner1 |
+| Owner | Muhammad Kamran | admin@binayazfashion.com | BinAyaz2026 |

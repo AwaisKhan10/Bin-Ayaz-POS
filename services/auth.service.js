@@ -56,6 +56,10 @@ function mapAuthError(error) {
   if (code === "auth/too-many-requests") return "tooMany";
   if (code === "auth/email-already-in-use") return "emailTaken";
   if (code === "auth/weak-password") return "weakPassword";
+  if (code === "auth/network-request-failed" || code === "unavailable") return "network";
+  if (code === "permission-denied") return "permission";
+  if (code === "auth/configuration-not-found") return "config";
+  console.error("auth error", code, error?.message || error);
   return "invalid";
 }
 
@@ -112,18 +116,21 @@ export const authService = {
   async login({ email, password, remember = true }) {
     try {
       useAuthStore.getState().setRemember(remember);
+      const auth = getFirebaseAuth();
       const cred = await signInWithEmailAndPassword(
-        getFirebaseAuth(),
-        String(email).trim(),
-        password
+        auth,
+        String(email).trim().toLowerCase(),
+        String(password)
       );
+      // Ensure Firestore sees the fresh ID token before profile read.
+      await cred.user.getIdToken(true);
       const profile = await fetchUserProfile(cred.user.uid);
       if (!profile) {
-        await signOut(getFirebaseAuth());
+        await signOut(auth);
         return { ok: false, error: "noProfile" };
       }
       if (profile.status !== "active") {
-        await signOut(getFirebaseAuth());
+        await signOut(auth);
         return { ok: false, error: "disabled" };
       }
       const session = { ...profile, lastActiveAt: new Date().toISOString() };
