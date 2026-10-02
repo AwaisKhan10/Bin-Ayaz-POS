@@ -1,3 +1,4 @@
+/* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
@@ -190,6 +191,7 @@ export function ProductDetailScreen() {
   const stockFill = product ? Math.min(100, Math.round((product.stock / stockCap) * 100)) : 0;
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setActiveImage(0);
   }, [id, selectedColor]);
 

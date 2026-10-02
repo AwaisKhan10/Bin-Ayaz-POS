@@ -43,8 +43,12 @@ export function QuickSaleScreen() {
   const [article, setArticle] = useState("");
   const [qty, setQty] = useState("1");
   const [price, setPrice] = useState("");
-  const [pickedColor, setPickedColor] = useState("");
-  const [pickedSize, setPickedSize] = useState("");
+  const [selectedColors, setSelectedColors] = useState([]);
+  const [selectedSizes, setSelectedSizes] = useState([]);
+  const selectedColorsRef = useRef(selectedColors);
+  const selectedSizesRef = useRef(selectedSizes);
+  selectedColorsRef.current = selectedColors;
+  selectedSizesRef.current = selectedSizes;
   const [pending, setPending] = useState(null);
   const [showOriginalPrice, setShowOriginalPrice] = useState(false);
   const [invoiceSale, setInvoiceSale] = useState(null);
@@ -71,10 +75,18 @@ export function QuickSaleScreen() {
 
   useEffect(() => {
     const field =
-      step === "salesman" ? codeRef : step === "article" ? articleRef : step === "price" ? priceRef : qtyRef;
-    const node = field.current;
+      step === "salesman"
+        ? codeRef
+        : step === "article"
+          ? articleRef
+          : step === "price"
+            ? priceRef
+            : step === "details"
+              ? qtyRef
+              : null;
+    const node = field?.current;
     node?.focus();
-    if (step === "qty" || step === "price") node?.select();
+    if (step === "details" || step === "price") node?.select();
   }, [step]);
 
   const confirmSalesman = () => {
@@ -87,95 +99,158 @@ export function QuickSaleScreen() {
     setStep("article");
   };
 
+  const resetSelection = (product) => {
+    const colors = product ? splitLabels(product.color, product.colors) : [];
+    const sizes = product ? splitLabels(product.size, product.sizes) : [];
+    setSelectedColors(colors.length === 1 ? [colors[0]] : []);
+    setSelectedSizes(sizes.length === 1 ? [sizes[0]] : []);
+  };
+
   const confirmArticle = () => {
     const product = productService.findByArticle(article);
     if (!product || product.status !== "active") {
       toast.error(t("pos.noMatch"));
       return;
     }
-    const colors = splitLabels(product.color, product.colors);
-    const sizes = splitLabels(product.size, product.sizes);
     setPending(product);
-    setPickedColor(colors.length === 1 ? colors[0] : "");
-    setPickedSize(sizes.length === 1 ? sizes[0] : "");
+    resetSelection(product);
     setPrice("");
     setQty("1");
-    setStep("qty");
+    setStep("details");
   };
 
   const pendingRows = pending ? stockRows(pending) : [];
   const pendingColors = pending ? splitLabels(pending.color, pending.colors) : [];
   const pendingSizes = pending ? splitLabels(pending.size, pending.sizes) : [];
   const colorCounts = groupedStock(pendingRows, "color");
-  const sizeCounts = groupedStock(
-    pendingRows.filter((row) => !pickedColor || variantKey(row.color, "") === variantKey(pickedColor, "")),
-    "size"
-  );
-  const selectedCell = findStock(pendingRows, pickedColor, pickedSize);
+  const sizeCounts = groupedStock(pendingRows, "size");
   const articleTotal = pendingRows.length ? totalStock(pendingRows) : pending?.stock ?? 0;
-  const selectedAvailable = pendingRows.length ? (selectedCell ? selectedCell.stock : 0) : articleTotal;
+  const qtyCount = Math.max(1, Math.floor(Number(qty) || 1));
+  const activeColors = selectedColors.length ? selectedColors : pendingColors.length ? [] : [""];
+  const activeSizes = selectedSizes.length ? selectedSizes : pendingSizes.length ? [] : [""];
+  const variantLines =
+    activeColors.length && activeSizes.length
+      ? activeColors.flatMap((color) => activeSizes.map((size) => ({ color, size, quantity: qtyCount })))
+      : [];
+  const totalUnits = variantLines.reduce((sum, line) => sum + line.quantity, 0);
+  const previewColor = selectedColors[0] || "";
 
-  const readyCount = () => {
-    if (!pending) return 0;
-    if (!pickedColor || !pickedSize) {
-      toast.error(t("quickSale.needVariant"));
-      return 0;
-    }
-    const count = Math.max(1, Math.floor(Number(qty) || 1));
-    const already =
-      useCartStore.getState().items.find(
-        (item) =>
-          item.productId === pending.id &&
-          variantKey(item.color, item.size) === variantKey(pickedColor, pickedSize)
-      )?.quantity || 0;
-    if (selectedAvailable < already + count && !settings.allowNegativeStock) {
-      toast.error(t("pos.outOfStock"));
-      return 0;
-    }
-    return count;
+  const cartQtyFor = (color, size) =>
+    items.find(
+      (item) =>
+        item.productId === pending?.id &&
+        variantKey(item.color, item.size) === variantKey(color, size)
+    )?.quantity || 0;
+
+  const availableFor = (color, size) => {
+    if (!pendingRows.length) return articleTotal;
+    const cell = findStock(pendingRows, color, size);
+    return cell ? cell.stock : 0;
   };
 
-  const acceptQty = () => {
-    const count = readyCount();
-    if (!count || !pending) return;
+  const remainingFor = (color, size) => availableFor(color, size) - cartQtyFor(color, size);
+
+  const acceptDetails = () => {
+    if (!pending) return;
+    const count = Math.max(1, Math.floor(Number(qty) || 1));
     setQty(String(count));
+    const pickedColors = selectedColorsRef.current;
+    const pickedSizes = selectedSizesRef.current;
+    if (pendingColors.length && !pickedColors.length) {
+      toast.error(t("quickSale.needColor"));
+      return;
+    }
+    if (pendingSizes.length && !pickedSizes.length) {
+      toast.error(t("quickSale.needSize"));
+      return;
+    }
+    const colors = pickedColors.length ? pickedColors : [""];
+    const sizes = pickedSizes.length ? pickedSizes : [""];
+    const lines = colors.flatMap((color) => sizes.map((size) => ({ color, size, quantity: count })));
+    for (const line of lines) {
+      if (remainingFor(line.color, line.size) < line.quantity && !settings.allowNegativeStock) {
+        toast.error(
+          `${t("pos.outOfStock")}: ${(line.color || "—") + " · " + (line.size || "—")}`
+        );
+        return;
+      }
+    }
     setPrice(String(pending.salePrice ?? ""));
     setStep("price");
   };
 
+  const toggleColor = (color) => {
+    setSelectedColors((current) =>
+      current.some((item) => variantKey(item, "") === variantKey(color, ""))
+        ? current.filter((item) => variantKey(item, "") !== variantKey(color, ""))
+        : [...current, color]
+    );
+    queueMicrotask(() => qtyRef.current?.focus());
+  };
+
+  const toggleSize = (size) => {
+    setSelectedSizes((current) =>
+      current.some((item) => variantKey("", item) === variantKey("", size))
+        ? current.filter((item) => variantKey("", item) !== variantKey("", size))
+        : [...current, size]
+    );
+    queueMicrotask(() => qtyRef.current?.focus());
+  };
+
   const confirmPrice = () => {
     if (!pending) return;
-    const count = readyCount();
-    if (!count) return;
+    if (pendingColors.length && !selectedColors.length) {
+      toast.error(t("quickSale.needColor"));
+      setStep("details");
+      return;
+    }
+    if (pendingSizes.length && !selectedSizes.length) {
+      toast.error(t("quickSale.needSize"));
+      setStep("details");
+      return;
+    }
     const typedPrice = Number(price);
     const unitPrice =
       String(price).trim() !== "" && Number.isFinite(typedPrice) ? Math.max(0, typedPrice) : pending.salePrice;
+    const colors = selectedColors.length ? selectedColors : [""];
+    const sizes = selectedSizes.length ? selectedSizes : [""];
+    const groups = colors.flatMap((color) =>
+      sizes.map((size) => ({ color, size, quantity: qtyCount }))
+    );
+    for (const group of groups) {
+      if (remainingFor(group.color, group.size) < group.quantity && !settings.allowNegativeStock) {
+        toast.error(t("pos.outOfStock"));
+        return;
+      }
+    }
     const store = useCartStore.getState();
-    const before = store.items.find(
-      (item) =>
-        item.productId === pending.id &&
-        variantKey(item.color, item.size) === variantKey(pickedColor, pickedSize)
-    );
-    store.addProduct(pending, role, {
-      color: pickedColor,
-      size: pickedSize,
-      stock: selectedAvailable,
-      image: colorImage(pending, pickedColor),
-    });
-    const line = useCartStore.getState().items.find(
-      (item) =>
-        item.productId === pending.id &&
-        variantKey(item.color, item.size) === variantKey(pickedColor, pickedSize)
-    );
-    if (line) {
-      store.setQuantity(line.id, (before?.quantity || 0) + count);
-      store.setUnitPrice(line.id, unitPrice);
+    for (const group of groups) {
+      const before = store.items.find(
+        (item) =>
+          item.productId === pending.id &&
+          variantKey(item.color, item.size) === variantKey(group.color, group.size)
+      );
+      store.addProduct(pending, role, {
+        color: group.color,
+        size: group.size,
+        stock: availableFor(group.color, group.size),
+        image: colorImage(pending, group.color),
+      });
+      const line = useCartStore.getState().items.find(
+        (item) =>
+          item.productId === pending.id &&
+          variantKey(item.color, item.size) === variantKey(group.color, group.size)
+      );
+      if (line) {
+        store.setQuantity(line.id, (before?.quantity || 0) + group.quantity);
+        store.setUnitPrice(line.id, unitPrice);
+      }
     }
     toast.success(`${t("quickSale.added")} · ${pending.name}`);
     setArticle("");
     setPending(null);
-    setPickedColor("");
-    setPickedSize("");
+    setSelectedColors([]);
+    setSelectedSizes([]);
     setPrice("");
     setQty("1");
     setStep("article");
@@ -284,6 +359,8 @@ export function QuickSaleScreen() {
                 onClick={() => {
                   setStep("salesman");
                   setPending(null);
+                  setSelectedColors([]);
+                  setSelectedSizes([]);
                 }}
               >
                 {t("quickSale.changeSalesman")}
@@ -321,7 +398,7 @@ export function QuickSaleScreen() {
                 onSubmit={(event) => {
                   event.preventDefault();
                   if (step === "price") confirmPrice();
-                  else acceptQty();
+                  else acceptDetails();
                 }}
               >
                 {pending ? (
@@ -329,91 +406,156 @@ export function QuickSaleScreen() {
                     <p className="text-xl font-semibold">{pending.name}</p>
                     <p className="mt-1 font-mono text-sm text-muted">{pending.articleNumber}</p>
                     <p className="mt-2 text-sm text-secondary">
-                      {t("quickSale.articleStock")}: <span className="font-semibold text-foreground">{articleTotal}</span>
+                      {t("quickSale.articleStock")}:{" "}
+                      <span className="font-semibold text-foreground">{articleTotal}</span>
                     </p>
-                    {pickedColor && colorImage(pending, pickedColor) ? (
-                      <div className="mt-4 flex items-center gap-3">
+                  </div>
+                ) : null}
+
+                {step === "details" && pending ? (
+                  <div>
+                    {previewColor && colorImage(pending, previewColor) ? (
+                      <div className="mb-4 flex items-center gap-3">
                         <img
-                          src={colorImage(pending, pickedColor)}
-                          alt={pickedColor}
+                          src={colorImage(pending, previewColor)}
+                          alt={previewColor}
                           className="h-20 w-16 rounded-[10px] border border-border object-cover"
                         />
-                        <p className="text-sm font-semibold">{pickedColor}</p>
+                        <p className="text-sm font-semibold">{previewColor}</p>
                       </div>
                     ) : null}
-                    <p className="mb-2 mt-4 text-sm text-secondary">{t("quickSale.pickColor")}</p>
-                    <div className="flex flex-wrap gap-2">
-                      {pendingColors.map((color) => {
-                        const count = colorCounts.find((item) => item.label === color)?.stock;
-                        const selected = variantKey(pickedColor, "") === variantKey(color, "");
-                        const photo = colorImage(pending, color);
-                        const blocked = count === 0 && pendingRows.length > 0 && !settings.allowNegativeStock;
-                        return (
-                          <button
-                            key={color}
-                            type="button"
-                            disabled={blocked}
-                            className={cn(
-                              "flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm",
-                              selected ? "border-brand bg-brand text-on-brand" : "border-border",
-                              blocked && "cursor-not-allowed opacity-40"
-                            )}
-                            onClick={() => setPickedColor(color)}
-                          >
-                            {photo ? (
-                              <img src={photo} alt="" className="h-6 w-6 rounded-full object-cover" />
-                            ) : null}
-                            {color}
-                            {count !== undefined ? ` · ${count}` : ""}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <p className="mb-2 mt-4 text-sm text-secondary">{t("quickSale.pickSize")}</p>
-                    <div className="flex flex-wrap gap-2">
-                      {pendingSizes.map((size) => {
-                        const count = sizeCounts.find((item) => item.label === size)?.stock;
-                        const selected = variantKey("", pickedSize) === variantKey("", size);
-                        const blocked = count === 0 && pendingRows.length > 0 && !settings.allowNegativeStock;
-                        return (
-                          <button
-                            key={size}
-                            type="button"
-                            disabled={blocked}
-                            className={cn(
-                              "rounded-[10px] border px-3 py-2 text-sm font-medium",
-                              selected ? "border-brand bg-brand text-on-brand" : "border-border",
-                              blocked && "cursor-not-allowed opacity-40"
-                            )}
-                            onClick={() => setPickedSize(size)}
-                          >
-                            {size}
-                            {count !== undefined ? ` · ${count}` : ""}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {pickedColor && pickedSize ? (
-                      <p className="mt-3 text-sm">
-                        <span className="font-semibold">
-                          {pickedColor} · {pickedSize}
-                        </span>
-                        <span className="text-muted">
-                          {" "}
-                          · {pendingRows.length ? `${t("quickSale.inStock")} ${selectedAvailable}` : `${t("quickSale.unsplitStock")} ${articleTotal}`}
-                        </span>
-                      </p>
+
+                    {pendingColors.length ? (
+                      <>
+                        <p className="mb-2 text-sm text-secondary">{t("quickSale.pickColor")}</p>
+                        <div className="mb-4 flex flex-wrap gap-2">
+                          {pendingColors.map((color) => {
+                            const count = colorCounts.find((item) => item.label === color)?.stock;
+                            const selected = selectedColors.some(
+                              (item) => variantKey(item, "") === variantKey(color, "")
+                            );
+                            const photo = colorImage(pending, color);
+                            const left =
+                              pendingRows.length > 0
+                                ? Math.max(
+                                    0,
+                                    (count ?? 0) -
+                                      items
+                                        .filter(
+                                          (item) =>
+                                            item.productId === pending.id &&
+                                            variantKey(item.color, "") === variantKey(color, "")
+                                        )
+                                        .reduce((sum, item) => sum + (Number(item.quantity) || 0), 0)
+                                  )
+                                : articleTotal;
+                            const blocked = pendingRows.length > 0 && left <= 0 && !settings.allowNegativeStock;
+                            return (
+                              <button
+                                key={color}
+                                type="button"
+                                disabled={blocked}
+                                className={cn(
+                                  "flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm",
+                                  selected ? "border-brand bg-brand text-on-brand" : "border-border",
+                                  blocked && "cursor-not-allowed opacity-40"
+                                )}
+                                onClick={() => toggleColor(color)}
+                              >
+                                {photo ? (
+                                  <img src={photo} alt="" className="h-6 w-6 rounded-full object-cover" />
+                                ) : null}
+                                {color}
+                                {count !== undefined ? ` · ${left}` : ""}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </>
+                    ) : null}
+
+                    {pendingSizes.length ? (
+                      <>
+                        <p className="mb-2 text-sm text-secondary">{t("quickSale.pickSize")}</p>
+                        <div className="mb-4 flex flex-wrap gap-2">
+                          {pendingSizes.map((size) => {
+                            const count = sizeCounts.find((item) => item.label === size)?.stock;
+                            const selected = selectedSizes.some(
+                              (item) => variantKey("", item) === variantKey("", size)
+                            );
+                            const blocked =
+                              pendingRows.length > 0 &&
+                              (count ?? 0) <= 0 &&
+                              !settings.allowNegativeStock;
+                            return (
+                              <button
+                                key={size}
+                                type="button"
+                                disabled={blocked}
+                                className={cn(
+                                  "rounded-[10px] border px-3 py-2 text-sm font-medium",
+                                  selected ? "border-brand bg-brand text-on-brand" : "border-border",
+                                  blocked && "cursor-not-allowed opacity-40"
+                                )}
+                                onClick={() => toggleSize(size)}
+                              >
+                                {size}
+                                {count !== undefined ? ` · ${count}` : ""}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </>
+                    ) : null}
+
+                    <label className="mb-2 block text-sm font-semibold text-secondary" htmlFor="quick-qty">
+                      {t("quickSale.qty")}
+                    </label>
+                    <Input
+                      id="quick-qty"
+                      ref={qtyRef}
+                      type="number"
+                      min={1}
+                      value={qty}
+                      className="h-14 text-lg"
+                      onChange={(event) => setQty(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key !== "Enter") return;
+                        event.preventDefault();
+                        acceptDetails();
+                      }}
+                    />
+                    {variantLines.length ? (
+                      <div className="mt-3 space-y-1 rounded-[10px] border border-border px-3 py-2">
+                        <p className="text-xs text-muted">{t("quickSale.willAdd")}</p>
+                        {variantLines.map((line) => (
+                          <p key={`${line.color}-${line.size}`} className="text-sm font-medium">
+                            {(line.color || "—") + " · " + (line.size || "—")} × {line.quantity}
+                          </p>
+                        ))}
+                      </div>
                     ) : (
                       <p className="mt-3 text-sm text-muted">{t("quickSale.needVariant")}</p>
                     )}
+                    <p className="mt-2 text-sm text-muted">{t("quickSale.qtyHint")}</p>
+                    <Button type="submit" className="mt-4 w-full" size="lg" disabled={!variantLines.length}>
+                      {t("quickSale.nextPrice")}
+                    </Button>
                   </div>
                 ) : null}
+
                 {step === "price" ? (
                   <>
-                    <p className="mb-4 text-sm text-secondary">
-                      {t("quickSale.qty")}: <span className="font-semibold text-foreground">{qty}</span>
-                    </p>
-                    <label className="mb-2 block text-sm text-secondary" htmlFor="quick-price">
+                    {variantLines.length ? (
+                      <div className="mb-4 space-y-1 rounded-[10px] border border-border px-3 py-2">
+                        {variantLines.map((line) => (
+                          <p key={`${line.color}-${line.size}`} className="text-sm text-secondary">
+                            {(line.color || "—") + " · " + (line.size || "—")} × {line.quantity}
+                          </p>
+                        ))}
+                      </div>
+                    ) : null}
+                    <label className="mb-2 block text-sm font-semibold text-secondary" htmlFor="quick-price">
                       {t("quickSale.salePrice")}
                     </label>
                     <Input
@@ -435,34 +577,17 @@ export function QuickSaleScreen() {
                       {formatMoney(
                         (String(price).trim() !== "" && Number.isFinite(Number(price))
                           ? Math.max(0, Number(price))
-                          : Number(pending?.salePrice) || 0) * Math.max(1, Math.floor(Number(qty) || 1)),
+                          : Number(pending?.salePrice) || 0) * totalUnits,
                         currency
                       )}
                     </p>
                     <p className="mt-2 text-sm text-muted">{t("quickSale.salePriceHint")}</p>
+                    <Button type="submit" className="mt-4 w-full" size="lg">
+                      {t("quickSale.addProduct")}
+                    </Button>
                   </>
-                ) : (
-                  <>
-                    <label className="mb-2 block text-sm text-secondary" htmlFor="quick-qty">
-                      {t("quickSale.qty")}
-                    </label>
-                    <Input
-                      id="quick-qty"
-                      ref={qtyRef}
-                      type="number"
-                      min={1}
-                      value={qty}
-                      className="h-14 text-lg"
-                      onChange={(event) => setQty(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key !== "Enter") return;
-                        event.preventDefault();
-                        acceptQty();
-                      }}
-                    />
-                    <p className="mt-3 text-sm text-muted">{t("quickSale.qtyHint")}</p>
-                  </>
-                )}
+                ) : null}
+
                 <div className="mt-4">
                   <Button
                     type="button"
@@ -470,8 +595,8 @@ export function QuickSaleScreen() {
                     variant="outline"
                     onClick={() => {
                       setPending(null);
-                      setPickedColor("");
-                      setPickedSize("");
+                      setSelectedColors([]);
+                      setSelectedSizes([]);
                       setPrice("");
                       setQty("1");
                       setStep("article");

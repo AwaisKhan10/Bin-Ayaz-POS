@@ -13,9 +13,13 @@ import {
   eachDayOfInterval,
   eachMonthOfInterval,
   endOfMonth,
+  endOfWeek,
   format,
   startOfMonth,
+  startOfWeek,
   subDays,
+  subMonths,
+  subWeeks,
 } from "date-fns";
 
 function inRange(date, from, to) {
@@ -345,4 +349,85 @@ export const reportsService = {
       to: endOfMonth(now).toISOString(),
     };
   },
+
+  periodRange(period, customFrom, customTo) {
+    const now = new Date();
+    if (period === "lastWeek") {
+      const last = subWeeks(now, 1);
+      return {
+        from: startOfDayIso(startOfWeek(last, { weekStartsOn: 1 })),
+        to: endOfDayIso(endOfWeek(last, { weekStartsOn: 1 })),
+        label: "lastWeek",
+      };
+    }
+    if (period === "thisMonth") {
+      return {
+        from: startOfDayIso(startOfMonth(now)),
+        to: endOfDayIso(endOfMonth(now)),
+        label: "thisMonth",
+      };
+    }
+    if (period === "lastMonth") {
+      const last = subMonths(now, 1);
+      return {
+        from: startOfDayIso(startOfMonth(last)),
+        to: endOfDayIso(endOfMonth(last)),
+        label: "lastMonth",
+      };
+    }
+    if (period === "custom") {
+      const fromDate = customFrom ? new Date(`${customFrom}T00:00:00`) : startOfMonth(now);
+      const toDate = customTo ? new Date(`${customTo}T23:59:59`) : now;
+      return {
+        from: startOfDayIso(fromDate),
+        to: endOfDayIso(toDate),
+        label: "custom",
+      };
+    }
+    return {
+      from: startOfDayIso(startOfWeek(now, { weekStartsOn: 1 })),
+      to: endOfDayIso(endOfWeek(now, { weekStartsOn: 1 })),
+      label: "thisWeek",
+    };
+  },
+
+  statement(from, to) {
+    const users = useDataStore.getState().users;
+    const dash = this.dashboard(from, to);
+    const products = this.productWise(from, to);
+    const sales = this.rangeSales(from, to).map((sale) => ({
+      ...sale,
+      cashierName: users.find((u) => u.id === sale.cashierId)?.name ?? sale.cashierName ?? "—",
+      salesmanName: users.find((u) => u.id === sale.salesmanId)?.name ?? sale.salesmanName ?? "—",
+    }));
+    return {
+      from,
+      to,
+      generatedAt: new Date().toISOString(),
+      summary: {
+        revenue: dash.revenue,
+        profit: dash.profit,
+        tickets: dash.tickets,
+        units: dash.units,
+        returnsAmount: dash.returnsAmount,
+        discountAmount: dash.discountAmount,
+      },
+      byCashier: dash.byCashier,
+      bySalesman: dash.bySalesman,
+      products,
+      sales,
+    };
+  },
 };
+
+function startOfDayIso(date) {
+  const next = new Date(date);
+  next.setHours(0, 0, 0, 0);
+  return next.toISOString();
+}
+
+function endOfDayIso(date) {
+  const next = new Date(date);
+  next.setHours(23, 59, 59, 999);
+  return next.toISOString();
+}
