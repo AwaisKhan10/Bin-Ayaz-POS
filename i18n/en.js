@@ -291,7 +291,9 @@ export const en = {
     imageFailed: "That file could not be added as an image.",
     status: "Status",
     deleteTitle: "Delete this product?",
-    deleteBody: "This removes the item from the catalogue. Historical sales stay intact.",
+    deleteBody:
+      "This permanently deletes the product from the catalogue and Firebase database. Past sales receipts stay for history.",
+    deleteFailed: "Could not delete product from the database.",
     created: "Product created",
     updated: "Product updated",
     deleted: "Product deleted",
@@ -496,7 +498,8 @@ export const en = {
     name: "Name",
     code: "Code",
     salesmanCode: "Salesman code",
-    salesmanCodeHint: "Cashiers enter this code at the start of a sale. Example: 11 = Usman.",
+    salesmanCodeHint:
+      "Owner assigns this number (e.g. 11, 22, 33). Cashiers enter it at sale time to pick the salesman.",
     email: "Email",
     phone: "Phone",
     password: "Password",
@@ -514,6 +517,13 @@ export const en = {
     enabled: "User enabled",
     resetBody: "A password reset email will be sent to this user.",
     resetDone: "Password reset email sent.",
+    deleteTitle: "Delete this user permanently?",
+    deleteBody:
+      "This removes the user from Firebase (profile and login). They cannot sign in again. Past sales keep their name for history.",
+    deleteFailed: "Could not delete user.",
+    deleted: "User deleted",
+    cannotDeleteSelf: "You cannot delete your own account.",
+    lastOwner: "You cannot delete the last owner.",
   },
   activity: {
     title: "Activity history",
@@ -537,6 +547,7 @@ export const en = {
     sale_cancelled: "Sale cancelled",
     sale_returned: "Sale returned",
     user_created: "User created",
+    user_deleted: "User deleted",
     permission_changed: "Permission changed",
   },
   settings: {

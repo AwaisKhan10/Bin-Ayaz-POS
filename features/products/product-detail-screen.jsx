@@ -541,8 +541,12 @@ export function ProductDetailScreen() {
         body={t("products.deleteBody")}
         confirmLabel={t("common.delete")}
         danger
-        onConfirm={() => {
-          productService.remove(product.id);
+        onConfirm={async () => {
+          const result = await productService.remove(product.id);
+          if (!result.ok) {
+            toast.error(t("products.deleteFailed"));
+            return;
+          }
           toast.success(t("products.deleted"));
           router.push(ROUTES.products);
         }}

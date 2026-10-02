@@ -13,6 +13,7 @@ import { useDataStore } from "@/store/data.store";
 import { getFirebaseAuth, getSecondaryAuth } from "@/lib/firebase/client";
 import {
   createUserProfile,
+  deleteUserProfile,
   fetchUserProfile,
   patchUserProfile,
   subscribeUsers,
@@ -241,6 +242,46 @@ export const authService = {
           status: payload.status,
           code: payload.code || "",
         });
+      }
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: mapAuthError(error) };
+    }
+  },
+
+  async removeStaff(id) {
+    const actor = useAuthStore.getState().user;
+    if (!actor || actor.role !== "owner") return { ok: false, error: "permission" };
+    if (actor.id === id) return { ok: false, error: "cannotDeleteSelf" };
+    const target = useDataStore.getState().users.find((u) => u.id === id);
+    if (!target) return { ok: false, error: "invalid" };
+    if (target.role === "owner") {
+      const owners = useDataStore.getState().users.filter((u) => u.role === "owner");
+      if (owners.length <= 1) return { ok: false, error: "lastOwner" };
+    }
+    try {
+      await deleteUserProfile(id);
+      useDataStore.getState().removeUser(id);
+      useDataStore.getState().logActivity({
+        userId: actor.id,
+        action: "user_deleted",
+        description: `Permanently deleted ${target.role} ${target.name}.`,
+      });
+      // Also remove the Firebase Auth login so the account cannot sign in again.
+      try {
+        const token = await getFirebaseAuth().currentUser?.getIdToken(true);
+        if (token) {
+          await fetch("/api/admin/delete-auth-user", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ uid: id }),
+          });
+        }
+      } catch (error) {
+        console.warn("auth account cleanup skipped", error);
       }
       return { ok: true };
     } catch (error) {

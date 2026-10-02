@@ -152,6 +152,9 @@ export const useDataStore = create(
       },
 
       setUsers: (users) => set({ users: Array.isArray(users) ? users : [] }),
+      removeUser: (id) => {
+        set((state) => ({ users: state.users.filter((u) => u.id !== id) }));
+      },
       setProducts: (products) => set({ products: Array.isArray(products) ? products : [] }),
       setSales: (sales) => set({ sales: Array.isArray(sales) ? sales : [] }),
       setCategories: (categories) => set({ categories: Array.isArray(categories) ? categories : [] }),

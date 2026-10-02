@@ -84,4 +84,8 @@ export const userService = {
   async resetPassword(email) {
     return authService.sendReset(email);
   },
+
+  async remove(id) {
+    return authService.removeStaff(id);
+  },
 };

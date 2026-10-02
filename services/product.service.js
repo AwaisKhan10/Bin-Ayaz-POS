@@ -1,5 +1,6 @@
 import { uniqueId } from "@/lib/utils";
 import { useAuthStore } from "@/store/auth.store";
+import { useCartStore } from "@/store/cart.store";
 import { useDataStore } from "@/store/data.store";
 import { stockStatus } from "@/mock/products";
 import { COLLECTIONS, deleteCloudDoc, upsertCloudDoc } from "@/lib/firebase/cloud";
@@ -79,17 +80,27 @@ export const productService = {
     return next;
   },
 
-  remove(id) {
+  async remove(id) {
     const current = this.get(id);
-    if (!current) return;
+    if (!current) return { ok: false, error: "notFound" };
     useDataStore.getState().removeProduct(id);
-    void deleteCloudDoc(COLLECTIONS.products, id).catch((error) => console.error("product sync", error));
+    const cart = useCartStore.getState();
+    (cart.items || [])
+      .filter((item) => item.productId === id)
+      .forEach((item) => cart.removeItem(item.id));
     const user = useAuthStore.getState().user;
     useDataStore.getState().logActivity({
       userId: user?.id,
       action: "product_deleted",
       description: `Deleted product ${current.name} (${current.articleNumber}).`,
     });
+    try {
+      await deleteCloudDoc(COLLECTIONS.products, id);
+      return { ok: true };
+    } catch (error) {
+      console.error("product delete", error);
+      return { ok: false, error: "network" };
+    }
   },
 
   withStatus(product) {
