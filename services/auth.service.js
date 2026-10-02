@@ -59,6 +59,7 @@ function mapAuthError(error) {
   if (code === "auth/network-request-failed" || code === "unavailable") return "network";
   if (code === "permission-denied") return "permission";
   if (code === "auth/configuration-not-found") return "config";
+  if (code === "auth/unauthorized-domain") return "unauthorizedDomain";
   console.error("auth error", code, error?.message || error);
   return "invalid";
 }

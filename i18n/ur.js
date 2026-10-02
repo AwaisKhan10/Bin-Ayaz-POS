@@ -116,6 +116,8 @@ export const ur = {
     network: "نیٹ ورک خرابی۔ Wi‑Fi چیک کریں۔",
     permission: "Firestore اجازت نہیں۔ firestore.rules deploy کریں۔",
     config: "اس بلڈ میں Firebase کنفیگ نہیں ہے۔",
+    unauthorizedDomain:
+      "یہ لائیو ڈومین Firebase میں allow نہیں۔ Authentication → Settings → Authorized domains میں شامل کریں۔",
     forgotTitle: "پاس ورڈ ری سیٹ",
     forgotBody: "اوپر ای میل لکھیں، پھر Forgot password دبائیں۔ ری سیٹ لنک بھیج دیا جائے گا۔",
     resetSent: "پاس ورڈ ری سیٹ ای میل بھیج دی گئی۔",

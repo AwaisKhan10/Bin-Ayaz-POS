@@ -116,6 +116,8 @@ export const en = {
     network: "Network error. Check Wi‑Fi and try again.",
     permission: "Firestore permission denied. Deploy firestore.rules for users.",
     config: "Firebase is not configured in this build.",
+    unauthorizedDomain:
+      "This live domain is not allowed in Firebase. Add it under Authentication → Settings → Authorized domains.",
     forgotTitle: "Reset password",
     forgotBody: "Enter your email above, then tap Forgot password. We will send a reset link.",
     resetSent: "Password reset email sent.",
