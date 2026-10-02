@@ -55,11 +55,17 @@ export const useUiStore = create(
     }),
     {
       name: `${APP_CONFIG.storagePrefix}-ui`,
+      version: 2,
       skipHydration: true,
       partialize: (state) => ({
         locale: state.locale,
         sidebarCollapsed: state.sidebarCollapsed,
         notifications: state.notifications,
+      }),
+      migrate: (persisted) => ({
+        locale: persisted?.locale || "en",
+        sidebarCollapsed: Boolean(persisted?.sidebarCollapsed),
+        notifications: [],
       }),
       onRehydrateStorage: () => (state) => {
         state?.setHydrated(true);

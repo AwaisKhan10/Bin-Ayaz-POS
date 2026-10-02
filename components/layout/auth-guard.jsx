@@ -10,18 +10,20 @@ export function AuthGuard({ children }) {
   const pathname = usePathname();
   const user = useAuthStore((s) => s.user);
   const hydrated = useAuthStore((s) => s.hydrated);
+  const authReady = useAuthStore((s) => s.authReady);
+  const ready = hydrated && authReady;
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!ready) return;
     if (!user && pathname !== ROUTES.login) {
       router.replace(ROUTES.login);
     }
     if (user && pathname === ROUTES.login) {
       router.replace(ROUTES.dashboard);
     }
-  }, [hydrated, user, pathname, router]);
+  }, [ready, user, pathname, router]);
 
-  if (!hydrated) {
+  if (!ready) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#070707] text-[#f7f3ea]">
         <div className="text-center">

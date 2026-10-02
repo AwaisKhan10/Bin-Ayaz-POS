@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
+import { OfflineBanner } from "@/components/layout/sync-status";
 import { AuthGuard } from "@/components/layout/auth-guard";
 import { useUiStore } from "@/store/ui.store";
 import { useAuthStore } from "@/store/auth.store";
@@ -29,6 +30,7 @@ export function AppShell({ children }) {
             collapsed ? "lg:ps-[76px]" : "lg:ps-[252px]"
           )}
         >
+          <OfflineBanner />
           <Header />
           <main className="px-4 py-5 lg:px-6">{children}</main>
         </div>

@@ -2,6 +2,15 @@ import { uniqueId } from "@/lib/utils";
 import { useAuthStore } from "@/store/auth.store";
 import { useDataStore } from "@/store/data.store";
 import { stockStatus } from "@/mock/products";
+import { COLLECTIONS, deleteCloudDoc, upsertCloudDoc } from "@/lib/firebase/cloud";
+
+function pushProduct(product) {
+  useDataStore.getState().upsertProduct(product);
+  void upsertCloudDoc(COLLECTIONS.products, product.id, product).catch((error) =>
+    console.error("product sync", error)
+  );
+  return product;
+}
 
 export const productService = {
   list({ query = "", categoryId = "all", status = "all" } = {}) {
@@ -43,7 +52,7 @@ export const productService = {
       image: payload.image ?? null,
       updatedAt: new Date().toISOString(),
     };
-    useDataStore.getState().upsertProduct(product);
+    pushProduct(product);
     const user = useAuthStore.getState().user;
     useDataStore.getState().logActivity({
       userId: user?.id,
@@ -57,7 +66,7 @@ export const productService = {
     const current = this.get(id);
     if (!current) return null;
     const next = { ...current, ...payload, id, updatedAt: new Date().toISOString() };
-    useDataStore.getState().upsertProduct(next);
+    pushProduct(next);
     const user = useAuthStore.getState().user;
     const priceChanged = payload.salePrice !== undefined && payload.salePrice !== current.salePrice;
     useDataStore.getState().logActivity({
@@ -74,6 +83,7 @@ export const productService = {
     const current = this.get(id);
     if (!current) return;
     useDataStore.getState().removeProduct(id);
+    void deleteCloudDoc(COLLECTIONS.products, id).catch((error) => console.error("product sync", error));
     const user = useAuthStore.getState().user;
     useDataStore.getState().logActivity({
       userId: user?.id,

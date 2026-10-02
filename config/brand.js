@@ -7,7 +7,7 @@ export const BRAND = {
   legalName: "Bin Ayaz Fashion",
   address: "Opposite to Gharib Market, Bank Road, Mardan",
   phone: "0300 905 7658",
-  email: "hello@binayaz.com",
-  website: "www.binayaz.com",
+  email: "admin@binayazfashion.com",
+  website: "www.binayazfashion.com",
   ntn: "3921847-1",
 };

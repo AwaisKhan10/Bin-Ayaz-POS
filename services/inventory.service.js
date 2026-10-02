@@ -3,6 +3,15 @@ import { useAuthStore } from "@/store/auth.store";
 import { useDataStore } from "@/store/data.store";
 import { stockStatus } from "@/mock/products";
 import { stockRows, totalStock } from "@/lib/variants";
+import { COLLECTIONS, upsertCloudDoc } from "@/lib/firebase/cloud";
+
+function pushProductById(id) {
+  const product = useDataStore.getState().products.find((item) => item.id === id);
+  if (!product) return;
+  void upsertCloudDoc(COLLECTIONS.products, product.id, product).catch((error) =>
+    console.error("stock sync", error)
+  );
+}
 
 export const inventoryService = {
   list({ query = "", categoryId = "all", status = "all" } = {}) {
@@ -22,6 +31,7 @@ export const inventoryService = {
     } else {
       useDataStore.getState().adjustStock(id, nextStock);
     }
+    pushProductById(id);
     const user = useAuthStore.getState().user;
     useDataStore.getState().logActivity({
       userId: user?.id,
@@ -35,6 +45,7 @@ export const inventoryService = {
     const current = productService.get(id);
     if (!current) return null;
     useDataStore.getState().setVariantStock(id, rows);
+    pushProductById(id);
     const nextStock = totalStock(rows);
     const user = useAuthStore.getState().user;
     useDataStore.getState().logActivity({

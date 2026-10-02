@@ -6,9 +6,39 @@ import { useAuthStore } from "@/store/auth.store";
 import { useDataStore } from "@/store/data.store";
 import { useSettingsStore } from "@/store/settings.store";
 import { useUiStore } from "@/store/ui.store";
+import { COLLECTIONS, upsertCloudDoc } from "@/lib/firebase/cloud";
 
 function pad(n) {
   return String(n).padStart(5, "0");
+}
+
+function pushSale(sale) {
+  const store = useDataStore.getState();
+  const exists = store.sales.some((item) => item.id === sale.id);
+  if (exists) store.updateSale(sale.id, sale);
+  else store.addSale(sale);
+  void upsertCloudDoc(COLLECTIONS.sales, sale.id, sale).catch((error) =>
+    console.error("sale sync", error)
+  );
+}
+
+function pushProducts(ids) {
+  const products = useDataStore.getState().products;
+  for (const id of ids) {
+    const product = products.find((item) => item.id === id);
+    if (!product) continue;
+    void upsertCloudDoc(COLLECTIONS.products, product.id, product).catch((error) =>
+      console.error("stock sync", error)
+    );
+  }
+}
+
+function pushSettings(patch) {
+  useSettingsStore.getState().updateSettings(patch);
+  const settings = useSettingsStore.getState().settings;
+  void upsertCloudDoc(COLLECTIONS.settings, "app", settings).catch((error) =>
+    console.error("settings sync", error)
+  );
 }
 
 export const salesService = {
@@ -99,9 +129,10 @@ export const salesService = {
         returnedQty: 0,
       })),
     };
-    useDataStore.getState().addSale(sale);
     useDataStore.getState().reduceStockForSale(sale.items);
-    useSettingsStore.getState().updateSettings({
+    pushSale(sale);
+    pushProducts([...new Set(sale.items.map((item) => item.productId).filter(Boolean))]);
+    pushSettings({
       nextInvoiceNumber: settings.nextInvoiceNumber + 1,
     });
     const totals = applyBillTotal(
@@ -191,6 +222,13 @@ export const salesService = {
       status,
     });
     store.restoreStockForReturn(returnItems);
+    const updated = store.sales.find((item) => item.id === saleId);
+    if (updated) {
+      void upsertCloudDoc(COLLECTIONS.sales, saleId, updated).catch((error) =>
+        console.error("sale sync", error)
+      );
+    }
+    pushProducts([...new Set(returnItems.map((item) => item.productId).filter(Boolean))]);
     store.logActivity({
       userId: cashier?.id,
       action: "sale_returned",

@@ -1,46 +1,147 @@
-import { USERS, DEMO_PASSWORD } from "@/mock/users";
+"use client";
+
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signOut,
+  updateProfile,
+} from "firebase/auth";
 import { useAuthStore } from "@/store/auth.store";
 import { useDataStore } from "@/store/data.store";
+import { getFirebaseAuth, getSecondaryAuth } from "@/lib/firebase/client";
+import {
+  createUserProfile,
+  fetchUserProfile,
+  patchUserProfile,
+  subscribeUsers,
+  touchLastActive,
+} from "@/lib/firebase/users";
 
-function users() {
-  return useDataStore.getState().users.length
-    ? useDataStore.getState().users
-    : USERS;
+let usersUnsub = null;
+let authUnsub = null;
+let bootstrapped = false;
+
+function stopUsersListener() {
+  if (usersUnsub) {
+    usersUnsub();
+    usersUnsub = null;
+  }
+}
+
+function startUsersListener() {
+  if (usersUnsub) return;
+  usersUnsub = subscribeUsers(
+    (users) => {
+      useDataStore.getState().setUsers(users);
+    },
+    (error) => {
+      console.error("users sync failed", error);
+    }
+  );
+}
+
+function mapAuthError(error) {
+  const code = error?.code || "";
+  if (
+    code === "auth/invalid-credential" ||
+    code === "auth/wrong-password" ||
+    code === "auth/user-not-found" ||
+    code === "auth/invalid-email"
+  ) {
+    return "invalid";
+  }
+  if (code === "auth/user-disabled") return "disabled";
+  if (code === "auth/too-many-requests") return "tooMany";
+  if (code === "auth/email-already-in-use") return "emailTaken";
+  if (code === "auth/weak-password") return "weakPassword";
+  return "invalid";
 }
 
 export const authService = {
-  demoPassword: DEMO_PASSWORD,
-
-  demoUsers() {
-    return users().filter((u) => u.status === "active");
+  start() {
+    if (bootstrapped || typeof window === "undefined") return () => {};
+    bootstrapped = true;
+    const auth = getFirebaseAuth();
+    authUnsub = onAuthStateChanged(auth, async (fbUser) => {
+      try {
+        if (!fbUser) {
+          stopUsersListener();
+          import("@/services/cloud-sync.service").then(({ cloudSyncService }) => cloudSyncService.stop());
+          useAuthStore.getState().clearSession();
+          useAuthStore.getState().setAuthReady(true);
+          return;
+        }
+        const profile = await fetchUserProfile(fbUser.uid);
+        if (!profile) {
+          await signOut(auth);
+          useAuthStore.getState().clearSession();
+          useAuthStore.getState().setAuthReady(true);
+          return;
+        }
+        if (profile.status !== "active") {
+          await signOut(auth);
+          useAuthStore.getState().clearSession();
+          useAuthStore.getState().setAuthReady(true);
+          return;
+        }
+        useAuthStore.getState().setSession(
+          { ...profile, lastActiveAt: new Date().toISOString() },
+          useAuthStore.getState().remember
+        );
+        startUsersListener();
+        import("@/services/cloud-sync.service")
+          .then(({ cloudSyncService }) => cloudSyncService.start())
+          .catch((error) => console.error("cloud sync start", error));
+        touchLastActive(fbUser.uid);
+        useAuthStore.getState().setAuthReady(true);
+      } catch (error) {
+        console.error("auth bootstrap failed", error);
+        useAuthStore.getState().setAuthReady(true);
+      }
+    });
+    return () => {
+      if (authUnsub) authUnsub();
+      authUnsub = null;
+      stopUsersListener();
+      bootstrapped = false;
+    };
   },
 
   async login({ email, password, remember = true }) {
-    const user = users().find(
-      (u) => u.email.toLowerCase() === String(email).trim().toLowerCase()
-    );
-    if (!user || password !== DEMO_PASSWORD) {
-      return { ok: false, error: "invalid" };
+    try {
+      useAuthStore.getState().setRemember(remember);
+      const cred = await signInWithEmailAndPassword(
+        getFirebaseAuth(),
+        String(email).trim(),
+        password
+      );
+      const profile = await fetchUserProfile(cred.user.uid);
+      if (!profile) {
+        await signOut(getFirebaseAuth());
+        return { ok: false, error: "noProfile" };
+      }
+      if (profile.status !== "active") {
+        await signOut(getFirebaseAuth());
+        return { ok: false, error: "disabled" };
+      }
+      const session = { ...profile, lastActiveAt: new Date().toISOString() };
+      useAuthStore.getState().setSession(session, remember);
+      startUsersListener();
+      import("@/services/cloud-sync.service")
+        .then(({ cloudSyncService }) => cloudSyncService.start())
+        .catch((error) => console.error("cloud sync start", error));
+      touchLastActive(cred.user.uid);
+      useDataStore.getState().logActivity({
+        userId: profile.id,
+        action: "login",
+        description: `${profile.name} signed in.`,
+      });
+      return { ok: true, user: session };
+    } catch (error) {
+      return { ok: false, error: mapAuthError(error) };
     }
-    if (user.status !== "active") {
-      return { ok: false, error: "disabled" };
-    }
-    const session = { ...user, lastActiveAt: new Date().toISOString() };
-    useAuthStore.getState().setSession(session, remember);
-    useDataStore.getState().logActivity({
-      userId: user.id,
-      action: "login",
-      description: `${user.name} signed in.`,
-    });
-    return { ok: true, user: session };
-  },
-
-  async loginAs(userId) {
-    const user = users().find((u) => u.id === userId);
-    if (!user || user.status !== "active") return { ok: false, error: "disabled" };
-    const session = { ...user, lastActiveAt: new Date().toISOString() };
-    useAuthStore.getState().setSession(session, true);
-    return { ok: true, user: session };
   },
 
   async logout() {
@@ -52,6 +153,90 @@ export const authService = {
         description: `${user.name} signed out.`,
       });
     }
+    stopUsersListener();
+    import("@/services/cloud-sync.service").then(({ cloudSyncService }) => cloudSyncService.stop());
+    try {
+      await signOut(getFirebaseAuth());
+    } catch {
+      // ignore
+    }
+    useDataStore.getState().setUsers([]);
     useAuthStore.getState().clearSession();
+  },
+
+  async sendReset(email) {
+    try {
+      await sendPasswordResetEmail(getFirebaseAuth(), String(email).trim());
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: mapAuthError(error) };
+    }
+  },
+
+  async createStaff({ email, password, name, phone, role, status, code }) {
+    const secondary = getSecondaryAuth();
+    try {
+      const cred = await createUserWithEmailAndPassword(secondary, String(email).trim(), password);
+      if (name) {
+        await updateProfile(cred.user, { displayName: name });
+      }
+      const profile = await createUserProfile(cred.user.uid, {
+        name,
+        email: String(email).trim(),
+        phone,
+        role,
+        status,
+        code,
+      });
+      await signOut(secondary);
+      const actor = useAuthStore.getState().user;
+      useDataStore.getState().logActivity({
+        userId: actor?.id,
+        action: "user_created",
+        description: `Added ${profile.role} ${profile.name}.`,
+      });
+      return { ok: true, user: profile };
+    } catch (error) {
+      try {
+        await signOut(secondary);
+      } catch {
+        // ignore
+      }
+      return { ok: false, error: mapAuthError(error) };
+    }
+  },
+
+  async updateStaff(id, payload) {
+    try {
+      await patchUserProfile(id, {
+        name: payload.name,
+        email: payload.email,
+        phone: payload.phone || "",
+        role: payload.role,
+        status: payload.status,
+        code: payload.code || "",
+      });
+      const actor = useAuthStore.getState().user;
+      if (payload.role) {
+        useDataStore.getState().logActivity({
+          userId: actor?.id,
+          action: "permission_changed",
+          description: `${payload.name} updated.`,
+        });
+      }
+      if (actor?.id === id) {
+        useAuthStore.getState().updateUser({
+          name: payload.name,
+          email: payload.email,
+          phone: payload.phone || "",
+          role: payload.role,
+          status: payload.status,
+          code: payload.code || "",
+        });
+      }
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: mapAuthError(error) };
+    }
   },
 };

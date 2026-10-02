@@ -3,11 +3,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { APP_CONFIG } from "@/config/app";
-import { PRODUCTS } from "@/mock/products";
-import { CATEGORIES } from "@/mock/categories";
-import { USERS } from "@/mock/users";
-import { SALES } from "@/mock/sales";
-import { ACTIVITY, NOTIFICATIONS } from "@/mock/activity";
 import { uniqueId } from "@/lib/utils";
 import { applyBillTotal, cartTotals } from "@/lib/calculations";
 import { applySaleStock, withVariantStock } from "@/lib/variants";
@@ -21,31 +16,12 @@ import {
 } from "@/lib/sales";
 
 function migrateUsers(users) {
-  const next = clone(users ?? []);
-  const patched = next.map((user) => {
-    if (user.id === "usr_salesman" && !user.code) return { ...user, code: "22" };
-    if (user.id === "usr_salesman_2") {
-      return {
-        ...user,
-        code: user.code || "33",
-        name: user.name === "Hamza" ? "Faizan" : user.name,
-        email: user.email === "hamza.sales@binayaz.com" ? "faizan@binayaz.com" : user.email,
-      };
-    }
-    return user;
-  });
-  if (
-    !patched.some((user) => user.id === "usr_salesman_talha") &&
-    !patched.some((user) => String(user.code || "") === "11")
-  ) {
-    const talha = USERS.find((user) => user.id === "usr_salesman_talha");
-    if (talha) {
-      const index = patched.findIndex((user) => user.role === "salesman");
-      if (index >= 0) patched.splice(index, 0, clone(talha));
-      else patched.push(clone(talha));
-    }
-  }
-  return patched;
+  return clone(users ?? []).map((user) => ({
+    ...user,
+    status: user.status || "active",
+    createdAt: user.createdAt || new Date().toISOString(),
+    lastActiveAt: user.lastActiveAt || null,
+  }));
 }
 
 function migrateSales(sales) {
@@ -64,15 +40,19 @@ function clone(data) {
   return JSON.parse(JSON.stringify(data));
 }
 
+const EMPTY_DATA = {
+  products: [],
+  categories: [],
+  users: [],
+  sales: [],
+  activity: [],
+  notifications: [],
+};
+
 export const useDataStore = create(
   persist(
     (set, get) => ({
-      products: clone(PRODUCTS),
-      categories: clone(CATEGORIES),
-      users: clone(USERS),
-      sales: clone(SALES),
-      activity: clone(ACTIVITY),
-      notifications: clone(NOTIFICATIONS),
+      ...clone(EMPTY_DATA),
       hydrated: false,
       setHydrated: (hydrated) => set({ hydrated }),
 
@@ -156,6 +136,10 @@ export const useDataStore = create(
         }));
       },
 
+      resetBusinessData: () => {
+        set({ ...clone(EMPTY_DATA) });
+      },
+
       upsertUser: (user) => {
         set((state) => {
           const exists = state.users.some((u) => u.id === user.id);
@@ -166,6 +150,11 @@ export const useDataStore = create(
           };
         });
       },
+
+      setUsers: (users) => set({ users: Array.isArray(users) ? users : [] }),
+      setProducts: (products) => set({ products: Array.isArray(products) ? products : [] }),
+      setSales: (sales) => set({ sales: Array.isArray(sales) ? sales : [] }),
+      setCategories: (categories) => set({ categories: Array.isArray(categories) ? categories : [] }),
 
       getProductByArticle: (query) => {
         const q = String(query || "").trim().toLowerCase();
@@ -222,6 +211,7 @@ export const useDataStore = create(
     }),
     {
       name: `${APP_CONFIG.storagePrefix}-data`,
+      version: 3,
       skipHydration: true,
       partialize: (state) => ({
         products: state.products,
@@ -230,6 +220,14 @@ export const useDataStore = create(
         sales: state.sales,
         activity: state.activity,
         notifications: state.notifications,
+      }),
+      migrate: () => ({
+        products: [],
+        categories: [],
+        users: [],
+        sales: [],
+        activity: [],
+        notifications: [],
       }),
       onRehydrateStorage: () => (state) => {
         state?.migratePersisted?.();

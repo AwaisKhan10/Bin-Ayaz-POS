@@ -138,6 +138,7 @@ export const useCartStore = create(
     }),
     {
       name: `${APP_CONFIG.storagePrefix}-cart`,
+      version: 2,
       skipHydration: true,
       partialize: (state) => ({
         items: state.items,
@@ -147,6 +148,15 @@ export const useCartStore = create(
         billTotal: state.billTotal,
         salesmanId: state.salesmanId,
         held: state.held,
+      }),
+      migrate: () => ({
+        items: [],
+        orderDiscount: emptyDiscount(),
+        paymentMethod: "cash",
+        cashReceived: "",
+        billTotal: "",
+        salesmanId: "",
+        held: [],
       }),
       onRehydrateStorage: () => (state) => {
         state?.setHydrated(true);

@@ -24,7 +24,7 @@ import { canManageUsers } from "@/lib/permissions";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { ROLES } from "@/constants/roles";
 
-const empty = { name: "", email: "", phone: "", role: ROLES.CASHIER, status: "active", code: "" };
+const empty = { name: "", email: "", phone: "", role: ROLES.CASHIER, status: "active", code: "", password: "" };
 
 export function UsersScreen() {
   const { t } = useI18n();
@@ -99,7 +99,9 @@ export function UsersScreen() {
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => userService.update(u.id, { status: u.status === "active" ? "disabled" : "active" })}
+                    onClick={() => userService.update(u.id, { status: u.status === "active" ? "disabled" : "active" }).then((result) => {
+                      if (!result.ok) toast.error(t(`auth.${result.error}`) || t("users.saveFailed"));
+                    })}
                   >
                     {u.status === "active" ? <ShieldOff className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}
                     {u.status === "active" ? t("users.disable") : t("users.enable")}
@@ -118,7 +120,7 @@ export function UsersScreen() {
       <Modal open={Boolean(editing)} onOpenChange={(open) => !open && setEditing(null)} title={editing === "new" ? t("users.add") : t("users.edit")}>
         <form
           className="space-y-3"
-          onSubmit={form.handleSubmit((values) => {
+          onSubmit={form.handleSubmit(async (values) => {
             const taken = users.some((u) => u.email === values.email && u.id !== editing);
             if (taken) {
               toast.error(t("validation.emailTaken"));
@@ -128,8 +130,23 @@ export function UsersScreen() {
               toast.error(t("validation.codeTaken"));
               return;
             }
-            if (editing === "new") userService.create(values);
-            else userService.update(editing, values);
+            if (editing === "new") {
+              if (!values.password || String(values.password).length < 6) {
+                toast.error(t("validation.minPassword"));
+                return;
+              }
+              const result = await userService.create(values);
+              if (!result.ok) {
+                toast.error(t(`auth.${result.error}`) || t("users.saveFailed"));
+                return;
+              }
+            } else {
+              const result = await userService.update(editing, values);
+              if (!result.ok) {
+                toast.error(t(`auth.${result.error}`) || t("users.saveFailed"));
+                return;
+              }
+            }
             toast.success(t("users.saved"));
             setEditing(null);
           })}
@@ -140,6 +157,11 @@ export function UsersScreen() {
           <Field label={t("users.email")} error={form.formState.errors.email ? t(form.formState.errors.email.message) : ""}>
             <Input {...form.register("email")} />
           </Field>
+          {editing === "new" ? (
+            <Field label={t("users.password")} error={form.formState.errors.password ? t(form.formState.errors.password.message) : ""}>
+              <Input type="password" autoComplete="new-password" {...form.register("password")} />
+            </Field>
+          ) : null}
           <Field label={t("users.phone")}>
             <Input {...form.register("phone")} />
           </Field>
@@ -172,7 +194,15 @@ export function UsersScreen() {
         title={t("users.resetPassword")}
         body={t("users.resetBody")}
         confirmLabel={t("common.confirm")}
-        onConfirm={() => toast.success(t("users.resetDone"))}
+        onConfirm={async () => {
+          if (!resetUser?.email) return;
+          const result = await userService.resetPassword(resetUser.email);
+          if (!result.ok) {
+            toast.error(t(`auth.${result.error}`) || t("users.saveFailed"));
+            return;
+          }
+          toast.success(t("users.resetDone"));
+        }}
       />
     </div>
   );

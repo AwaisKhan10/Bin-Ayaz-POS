@@ -1,8 +1,8 @@
 "use client";
 
-import { Check, ChevronDown, UserRound } from "lucide-react";
+import { ChevronDown, LogOut, UserRound } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Dropdown, DropdownItem, DropdownLabel, DropdownSeparator } from "@/components/ui/dropdown";
+import { Dropdown, DropdownItem, DropdownSeparator } from "@/components/ui/dropdown";
 import { useI18n } from "@/i18n/provider";
 import { useAuthStore } from "@/store/auth.store";
 import { authService } from "@/services/auth.service";
@@ -28,7 +28,6 @@ export function UserMenu() {
   const { t } = useI18n();
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
-  const demoUsers = authService.demoUsers();
 
   return (
     <Dropdown
@@ -36,7 +35,7 @@ export function UserMenu() {
       trigger={
         <button
           type="button"
-          aria-label={t("header.switchRole")}
+          aria-label={t("nav.profile")}
           className={cn(
             "group flex h-10 shrink-0 items-center gap-2 overflow-hidden rounded-[10px] border border-border bg-surface px-1.5 pe-1.5",
             "text-start transition-colors hover:bg-surface-2 data-[state=open]:border-border-strong data-[state=open]:bg-surface-2",
@@ -57,29 +56,19 @@ export function UserMenu() {
         </button>
       }
     >
-      <DropdownLabel>{t("header.switchRole")}</DropdownLabel>
-      {demoUsers.map((u) => {
-        const active = u.id === user?.id;
-        return (
-          <DropdownItem
-            key={u.id}
-            onSelect={() => {
-              if (!active) authService.loginAs(u.id);
-            }}
-          >
-            <AvatarMark name={u.name} size="sm" />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium">{u.name}</span>
-              <span className="block text-[11px] text-muted">{t(`roles.${u.role}`)}</span>
-            </span>
-            {active ? <Check className="h-4 w-4 shrink-0 text-brand" /> : null}
-          </DropdownItem>
-        );
-      })}
-      <DropdownSeparator />
       <DropdownItem onSelect={() => router.push(ROUTES.profile)}>
         <UserRound className="h-4 w-4 text-muted" />
         {t("nav.profile")}
+      </DropdownItem>
+      <DropdownSeparator />
+      <DropdownItem
+        onSelect={async () => {
+          await authService.logout();
+          router.replace(ROUTES.login);
+        }}
+      >
+        <LogOut className="h-4 w-4 text-muted" />
+        {t("nav.logout")}
       </DropdownItem>
     </Dropdown>
   );

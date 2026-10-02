@@ -30,6 +30,7 @@ export const userSchema = z
     role: z.enum(["owner", "manager", "cashier", "salesman"]),
     status: z.enum(["active", "disabled"]),
     code: z.string().optional(),
+    password: z.string().optional(),
   })
   .superRefine((value, ctx) => {
     if (value.role === "salesman" && !String(value.code || "").trim()) {

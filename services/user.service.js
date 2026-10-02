@@ -1,7 +1,7 @@
-import { uniqueId } from "@/lib/utils";
 import { useAuthStore } from "@/store/auth.store";
 import { useDataStore } from "@/store/data.store";
 import { ROLES } from "@/constants/roles";
+import { authService } from "@/services/auth.service";
 
 export const userService = {
   list({ query = "", role = "all", status = "all" } = {}) {
@@ -57,37 +57,31 @@ export const userService = {
     return { ...payload, code: code || "" };
   },
 
-  create(payload) {
-    const user = {
-      ...this.shape(payload),
-      id: uniqueId("usr"),
-      avatar: null,
-      createdAt: new Date().toISOString(),
-      lastActiveAt: null,
-    };
-    useDataStore.getState().upsertUser(user);
-    const actor = useAuthStore.getState().user;
-    useDataStore.getState().logActivity({
-      userId: actor?.id,
-      action: "user_created",
-      description: `Added ${user.role} ${user.name}.`,
+  async create(payload) {
+    const shaped = this.shape(payload);
+    const result = await authService.createStaff({
+      name: shaped.name,
+      email: shaped.email,
+      phone: shaped.phone,
+      role: shaped.role,
+      status: shaped.status,
+      code: shaped.code,
+      password: payload.password,
     });
-    return user;
+    if (!result.ok) return result;
+    return { ok: true, user: result.user };
   },
 
-  update(id, payload) {
+  async update(id, payload) {
     const current = this.get(id);
-    if (!current) return null;
-    const next = { ...current, ...this.shape({ ...current, ...payload }), id };
-    useDataStore.getState().upsertUser(next);
-    const actor = useAuthStore.getState().user;
-    if (payload.role && payload.role !== current.role) {
-      useDataStore.getState().logActivity({
-        userId: actor?.id,
-        action: "permission_changed",
-        description: `${next.name} role changed to ${next.role}.`,
-      });
-    }
-    return next;
+    if (!current) return { ok: false, error: "invalid" };
+    const next = this.shape({ ...current, ...payload, id });
+    const result = await authService.updateStaff(id, next);
+    if (!result.ok) return result;
+    return { ok: true, user: { ...current, ...next } };
+  },
+
+  async resetPassword(email) {
+    return authService.sendReset(email);
   },
 };

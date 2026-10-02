@@ -11,11 +11,8 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-Demo password for every account: `binayaz123`
+Owner login:
 
-| Role | Name | Email |
-| --- | --- | --- |
-| Owner | Muhammad Kamran | kamran@binayaz.com |
-| Manager | Hazrat Hussain | hussain@binayaz.com |
-| Cashier | Hazrat Kamran | hazrat.kamran@binayaz.com |
-| Salesman | Usman (code 11) | usman@binayaz.com |
+| Role | Name | Email | Password |
+| --- | --- | --- | --- |
+| Owner | Muhammad Kamran | admin@binayazfashion.com | BinAyaz@Owner1 |

@@ -28,6 +28,12 @@ export function SettingsScreen() {
 
   const save = (patch) => {
     update(patch);
+    const settings = { ...useSettingsStore.getState().settings, ...patch };
+    import("@/lib/firebase/cloud").then(({ COLLECTIONS, upsertCloudDoc }) => {
+      upsertCloudDoc(COLLECTIONS.settings, "app", settings).catch((error) =>
+        console.error("settings sync", error)
+      );
+    });
     toast.success(t("settings.saved"));
   };
 

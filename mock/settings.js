@@ -5,7 +5,7 @@ export const DEFAULT_SETTINGS = {
   taxPercent: 0,
   defaultDiscountPercent: 0,
   invoicePrefix: "BA",
-  nextInvoiceNumber: 10424,
+  nextInvoiceNumber: 1,
   receiptFooter: "Thank you for shopping at Bin Ayaz Fashion.",
   receiptShowLogo: true,
   defaultReceiptStyle: "thermal",

@@ -16,6 +16,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Dropdown, DropdownItem, DropdownSeparator } from "@/components/ui/dropdown";
 import { UserMenu } from "@/components/layout/user-menu";
+import { SyncStatusBadge } from "@/components/layout/sync-status";
 import { useI18n } from "@/i18n/provider";
 import { useUiStore } from "@/store/ui.store";
 import { useSettingsStore } from "@/store/settings.store";
@@ -139,6 +140,7 @@ export function Header() {
         ) : null}
       </div>
       <div className="flex shrink-0 items-center gap-2">
+        <SyncStatusBadge />
         <div className="hidden h-10 items-center rounded-[10px] border border-border bg-surface p-0.5 sm:flex">
           <button
             type="button"

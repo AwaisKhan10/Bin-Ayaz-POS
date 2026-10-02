@@ -4,8 +4,8 @@ import { useEffect } from "react";
 import { ThemeProvider } from "next-themes";
 import { I18nProvider, useI18n } from "@/i18n/provider";
 import { Toaster } from "sonner";
-import { NOTIFICATIONS } from "@/mock/activity";
 import { InvoiceCaptureProvider } from "@/features/pos/invoice-capture";
+import { FirebaseProvider } from "@/components/layout/firebase-provider";
 import { useUiStore } from "@/store/ui.store";
 import { useAuthStore } from "@/store/auth.store";
 import { useDataStore } from "@/store/data.store";
@@ -32,36 +32,17 @@ function StoreHydration() {
   return null;
 }
 
-function NotificationSeed() {
-  const hydrated = useUiStore((s) => s.hydrated);
-  const setNotifications = useUiStore((s) => s.setNotifications);
-  useEffect(() => {
-    if (!hydrated) return;
-    const current = useUiStore.getState().notifications;
-    if (!current.length) {
-      setNotifications(NOTIFICATIONS);
-      return;
-    }
-    const patched = current.map((n) => {
-      const src = NOTIFICATIONS.find((m) => m.id === n.id);
-      return src ? { ...src, read: n.read } : n;
-    });
-    const missing = NOTIFICATIONS.filter((n) => !current.some((c) => c.id === n.id));
-    setNotifications([...missing, ...patched]);
-  }, [hydrated, setNotifications]);
-  return null;
-}
-
 export function Providers({ children }) {
   return (
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
       <I18nProvider>
         <LocaleSync>
           <StoreHydration />
-          <NotificationSeed />
-          <InvoiceCaptureProvider>
-            {children}
-          </InvoiceCaptureProvider>
+          <FirebaseProvider>
+            <InvoiceCaptureProvider>
+              {children}
+            </InvoiceCaptureProvider>
+          </FirebaseProvider>
           <Toaster
             richColors
             position="top-center"

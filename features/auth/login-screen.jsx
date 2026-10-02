@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Eye, EyeOff, Lock, Mail } from "lucide-react";
@@ -16,7 +16,6 @@ import { Field } from "@/components/ui/field";
 import { useI18n } from "@/i18n/provider";
 import { useUiStore } from "@/store/ui.store";
 import { ROUTES } from "@/constants/routes";
-import { ROLE_LABELS } from "@/constants/roles";
 import { useSettingsStore } from "@/store/settings.store";
 
 export function LoginScreen() {
@@ -25,7 +24,6 @@ export function LoginScreen() {
   const router = useRouter();
   const [show, setShow] = useState(false);
   const [forgot, setForgot] = useState(false);
-  const demos = useMemo(() => authService.demoUsers().slice(0, 4), []);
   const form = useForm({
     resolver: zodResolver(loginSchema),
     defaultValues: { email: "", password: "", remember: true },
@@ -148,35 +146,28 @@ export function LoginScreen() {
             <div className="mt-4 rounded-[10px] border border-white/10 bg-white/5 p-4 text-sm text-white/70">
               <p className="font-semibold text-white">{t("auth.forgotTitle")}</p>
               <p className="mt-1">{t("auth.forgotBody")}</p>
+              <Button
+                type="button"
+                variant="outline"
+                className="mt-3 border-white/20 text-white hover:bg-white/10"
+                onClick={async () => {
+                  const email = form.getValues("email");
+                  if (!email) {
+                    toast.error(t("validation.required"));
+                    return;
+                  }
+                  const result = await authService.sendReset(email);
+                  if (!result.ok) {
+                    toast.error(t(`auth.${result.error}`));
+                    return;
+                  }
+                  toast.success(t("auth.resetSent"));
+                }}
+              >
+                {t("auth.forgot")}
+              </Button>
             </div>
           ) : null}
-          <div className="mt-8">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-white/40">
-              {t("auth.demo")}
-            </p>
-            <p className="mt-1 text-xs text-white/50">
-              {t("auth.demoHint")} <span className="text-white">{authService.demoPassword}</span>
-            </p>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              {demos.map((user) => (
-                <button
-                  key={user.id}
-                  className="rounded-[10px] border border-white/10 bg-white/5 px-3 py-2 text-start hover:border-brand"
-                  onClick={async () => {
-                    await authService.login({
-                      email: user.email,
-                      password: authService.demoPassword,
-                      remember: true,
-                    });
-                    router.replace(ROUTES.dashboard);
-                  }}
-                >
-                  <p className="text-sm font-medium">{user.name}</p>
-                  <p className="text-[11px] text-white/50">{ROLE_LABELS[user.role]}</p>
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
       </div>
     </div>
