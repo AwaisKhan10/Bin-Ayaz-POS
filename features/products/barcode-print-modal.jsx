@@ -7,19 +7,23 @@ import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
-import { BarcodeMark } from "@/components/barcode/barcode-mark";
+import { BarcodeLabelPreview } from "@/components/barcode/label-preview";
 import { useI18n } from "@/i18n/provider";
-import { useSettingsStore } from "@/store/settings.store";
 import { productService } from "@/services/product.service";
 import { generateProductBarcode, productScanCode } from "@/lib/barcode";
 import { printProductBarcodes } from "@/lib/print-barcode";
-import { formatMoney } from "@/lib/currency";
+import { BRAND } from "@/config/brand";
+import { splitLabels } from "@/lib/variants";
+import { Select } from "@/components/ui/select";
 
 export function BarcodePrintModal({ product, open, onOpenChange }) {
   const { t } = useI18n();
-  const currency = useSettingsStore((s) => s.settings.currency);
+  const colors = splitLabels(product?.color, product?.colors);
+  const sizes = splitLabels(product?.size, product?.sizes);
   const [copies, setCopies] = useState("1");
   const [code, setCode] = useState(() => productScanCode(product));
+  const [color, setColor] = useState(() => colors[0] || product?.color || "");
+  const [size, setSize] = useState(() => sizes[0] || product?.size || "");
 
   if (!product) return null;
 
@@ -44,8 +48,10 @@ export function BarcodePrintModal({ product, open, onOpenChange }) {
     const saved = saveCode(code || productScanCode(product));
     if (!saved) return;
     const ok = printProductBarcodes(saved, {
-      copies: Math.max(1, Math.min(50, Number(copies) || 1)),
-      currency,
+      copies: Math.max(1, Math.min(100, Number(copies) || 1)),
+      color,
+      size,
+      barcode: String(code || "").trim(),
     });
     if (ok) {
       toast.success(t("products.barcodePrinted"));
@@ -60,24 +66,46 @@ export function BarcodePrintModal({ product, open, onOpenChange }) {
       open={open}
       onOpenChange={onOpenChange}
       title={t("products.barcodePanel")}
-      description={t("products.barcodePanelHint")}
+      description={t("barcodes.sizeHint")}
     >
       <div className="space-y-4">
-        <div className="rounded-[12px] border border-border bg-surface p-3">
-          <p className="font-medium">{product.name}</p>
-          <p className="mt-0.5 font-mono text-xs text-muted">{product.articleNumber}</p>
-          <p className="mt-1 text-sm text-secondary">{formatMoney(product.salePrice, currency)}</p>
+        <div className="flex justify-center bg-[#f3f3f3] py-4">
+          <BarcodeLabelPreview
+            brand={BRAND.shortName}
+            article={product.articleNumber}
+            barcode={code}
+            color={color}
+            size={size}
+          />
         </div>
 
-        <div className="rounded-[12px] border border-border bg-white px-3 py-4 text-center">
-          {code ? (
-            <>
-              <BarcodeMark value={code} height={64} width={1.7} className="mx-auto" />
-              <p className="mt-2 font-mono text-sm tracking-wide">{code}</p>
-            </>
-          ) : (
-            <p className="text-sm text-muted">{t("products.barcodeEmpty")}</p>
-          )}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label={t("products.color")}>
+            {colors.length > 1 ? (
+              <Select value={color} onChange={(e) => setColor(e.target.value)}>
+                {colors.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </Select>
+            ) : (
+              <Input value={color} onChange={(e) => setColor(e.target.value)} />
+            )}
+          </Field>
+          <Field label={t("products.size")}>
+            {sizes.length > 1 ? (
+              <Select value={size} onChange={(e) => setSize(e.target.value)}>
+                {sizes.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </Select>
+            ) : (
+              <Input value={size} onChange={(e) => setSize(e.target.value)} />
+            )}
+          </Field>
         </div>
 
         <Field label={`${t("products.barcode")} (${t("products.barcodeManual")})`}>
@@ -93,12 +121,14 @@ export function BarcodePrintModal({ product, open, onOpenChange }) {
           <Input
             type="number"
             min={1}
-            max={50}
+            max={100}
             value={copies}
             onChange={(e) => setCopies(e.target.value)}
             className="w-28"
           />
         </Field>
+
+        <p className="text-[11px] text-muted">{t("barcodes.printTip")}</p>
 
         <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="outline" onClick={generate}>

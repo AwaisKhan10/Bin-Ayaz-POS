@@ -33,6 +33,7 @@ const TITLES = {
   [ROUTES.sales]: "nav.sales",
   [ROUTES.returns]: "nav.returns",
   [ROUTES.products]: "nav.products",
+  [ROUTES.barcodes]: "nav.barcodes",
   [ROUTES.inventory]: "nav.inventory",
   [ROUTES.reports]: "nav.reports",
   [ROUTES.users]: "nav.users",

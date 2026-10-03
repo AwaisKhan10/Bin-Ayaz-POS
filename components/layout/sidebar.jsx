@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
+  Barcode,
   BarChart3,
   Boxes,
   LayoutDashboard,
@@ -33,6 +34,7 @@ const NAV = [
   { href: ROUTES.sales, key: "nav.sales", icon: ShoppingBag },
   { href: ROUTES.returns, key: "nav.returns", icon: Undo2, check: canProcessReturn },
   { href: ROUTES.products, key: "nav.products", icon: Package, check: canManageProducts },
+  { href: ROUTES.barcodes, key: "nav.barcodes", icon: Barcode, check: canManageProducts },
   { href: ROUTES.inventory, key: "nav.inventory", icon: Boxes },
   { href: ROUTES.reports, key: "nav.reports", icon: BarChart3, check: canViewReports },
   { href: ROUTES.users, key: "nav.users", icon: Users, check: canManageUsers },

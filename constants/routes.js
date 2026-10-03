@@ -6,6 +6,7 @@ export const ROUTES = {
   sales: "/sales",
   returns: "/returns",
   products: "/products",
+  barcodes: "/barcodes",
   inventory: "/inventory",
   reports: "/reports",
   users: "/users",
