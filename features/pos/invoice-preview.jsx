@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { ReceiptDocument } from "@/features/pos/receipt-document";
 import { useI18n } from "@/i18n/provider";
 import { useReceiptDownload } from "@/hooks/use-receipt-download";
+import { printInvoice } from "@/lib/print-invoice";
 
 export { ReceiptDocument } from "@/features/pos/receipt-document";
 
@@ -39,7 +40,7 @@ export function InvoicePreview({ sale, style = "a4", onPrint }) {
           <Download className="h-4 w-4" />
           {t("invoice.download")}
         </Button>
-        <Button variant="outline" onClick={onPrint}>
+        <Button variant="outline" onClick={() => (onPrint ? onPrint() : printInvoice(style))}>
           <Printer className="h-4 w-4" />
           {t("invoice.print")}
         </Button>

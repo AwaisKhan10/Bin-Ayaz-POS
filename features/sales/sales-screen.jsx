@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { Pagination, paginate } from "@/components/ui/pagination";
 import { InvoicePreview } from "@/features/pos/invoice-preview";
+import { printInvoice } from "@/lib/print-invoice";
 import { ReturnModal } from "@/features/sales/return-modal";
 import { useI18n } from "@/i18n/provider";
 import { useAuthStore } from "@/store/auth.store";
@@ -183,7 +184,7 @@ export function SalesScreen() {
                     variant="outline"
                     onClick={() => {
                       setView(s);
-                      window.setTimeout(() => window.print(), 250);
+                      window.setTimeout(() => printInvoice("a4"), 250);
                     }}
                   >
                     <Printer className="h-4 w-4" />
@@ -211,7 +212,7 @@ export function SalesScreen() {
       </TableWrap>
       <Pagination page={table.page} pageCount={table.pageCount} onPage={setPage} />
       <Modal wide open={Boolean(view)} onOpenChange={(open) => !open && setView(null)} title={view?.invoiceNumber || t("invoice.title")}>
-        {view ? <InvoicePreview sale={view} style="a4" onPrint={() => window.print()} /> : null}
+        {view ? <InvoicePreview sale={view} style="a4" onPrint={() => printInvoice("a4")} /> : null}
       </Modal>
       <ReturnModal
         sale={returning}

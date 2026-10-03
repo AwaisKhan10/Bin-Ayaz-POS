@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { ConfirmDialog, Modal } from "@/components/ui/modal";
 import { InvoicePreview } from "@/features/pos/invoice-preview";
+import { printInvoice } from "@/lib/print-invoice";
 import { useI18n } from "@/i18n/provider";
 import { useAuthStore } from "@/store/auth.store";
 import { useCartStore } from "@/store/cart.store";
@@ -829,7 +830,7 @@ export function QuickSaleScreen() {
                 {t("invoice.a4")}
               </Button>
             </div>
-            <InvoicePreview sale={invoiceSale} style={invoiceStyle} onPrint={() => window.print()} />
+            <InvoicePreview sale={invoiceSale} style={invoiceStyle} onPrint={() => printInvoice(invoiceStyle)} />
           </>
         ) : null}
       </Modal>

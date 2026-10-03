@@ -10,6 +10,7 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Modal } from "@/components/ui/modal";
 import { InvoicePreview } from "@/features/pos/invoice-preview";
+import { printInvoice } from "@/lib/print-invoice";
 import { useI18n } from "@/i18n/provider";
 import { useUiStore } from "@/store/ui.store";
 import { useDataStore } from "@/store/data.store";
@@ -176,7 +177,7 @@ export function NotificationDetailScreen() {
         onOpenChange={setReceiptOpen}
         title={sale ? sale.invoiceNumber : t("invoice.title")}
       >
-        {sale ? <InvoicePreview sale={sale} style="a4" onPrint={() => window.print()} /> : null}
+        {sale ? <InvoicePreview sale={sale} style="a4" onPrint={() => printInvoice("a4")} /> : null}
       </Modal>
     </div>
   );

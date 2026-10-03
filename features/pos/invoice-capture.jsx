@@ -64,7 +64,7 @@ export function InvoiceCaptureProvider({ children }) {
         <div
           aria-hidden
           className="pointer-events-none fixed left-0 top-0"
-          style={{ opacity: 0.01, zIndex: 0, width: 794 }}
+          style={{ opacity: 0.01, zIndex: 0, width: job.style === "thermal" ? "72mm" : 794 }}
         >
           <ReceiptDocument sale={job.sale} style={job.style} id="invoice-capture" />
         </div>

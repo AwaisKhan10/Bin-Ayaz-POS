@@ -24,55 +24,66 @@ export function ReceiptDocument({ sale, style = "a4", id = "invoice-print" }) {
   const showOriginal = sale.showOriginalPrice === true;
 
   if (thermal) {
+    const thermalInk = "#000000";
+    const thermalLine = "1px dashed #000000";
     return (
       <div
         id={id}
+        data-receipt="thermal"
         style={{
-          width: 320,
+          width: "72mm",
+          maxWidth: "72mm",
           margin: "0 auto",
-          padding: 16,
+          padding: "3mm 2mm 8mm",
+          boxSizing: "border-box",
           background: "#ffffff",
-          color: INK,
+          color: thermalInk,
           fontFamily: "Helvetica, Arial, sans-serif",
           fontSize: 12,
+          lineHeight: 1.35,
         }}
       >
         {settings.receiptShowLogo ? (
           <img
             src={BRAND.logoSrc}
             alt={BRAND.logoAlt}
-            width={200}
-            style={{ display: "block", margin: "0 auto" }}
+            style={{
+              display: "block",
+              margin: "0 auto",
+              width: "46mm",
+              maxWidth: "100%",
+              height: "auto",
+              background: "#ffffff",
+              filter: "invert(1) grayscale(1) contrast(1000%)",
+              WebkitFilter: "invert(1) grayscale(1) contrast(1000%)",
+            }}
           />
         ) : null}
-        <p style={{ margin: "10px 0 0", textAlign: "center", fontWeight: 700, letterSpacing: "0.12em" }}>
+        <p style={{ margin: "8px 0 0", textAlign: "center", fontWeight: 700, letterSpacing: "0.08em", color: thermalInk }}>
           {settings.companyName}
         </p>
-        <div style={{ margin: "8px auto", height: 3, width: 72, background: BRAND_GOLD }} />
-        <p style={{ margin: "12px 0 4px" }}>
+        <div style={{ margin: "6px auto", height: 2, width: 48, background: thermalInk }} />
+        <p style={{ margin: "10px 0 3px" }}>
           {t("invoice.number")}: <strong>{sale.invoiceNumber}</strong>
         </p>
-        <p style={{ margin: "0 0 4px" }}>
+        <p style={{ margin: "0 0 3px" }}>
           {t("sales.date")}: {formatDate(sale.createdAt)} {formatTime(sale.createdAt)}
         </p>
-        <p style={{ margin: "0 0 4px" }}>
+        <p style={{ margin: "0 0 3px" }}>
           {t("invoice.billedBy")}: {sale.cashier?.name ?? "-"}
         </p>
-        <p style={{ margin: "0 0 12px" }}>
+        <p style={{ margin: "0 0 8px" }}>
           {t("invoice.servedBy")}: {sale.salesman?.name ?? "-"}
           {sale.salesman?.code || sale.salesmanCode ? ` (${sale.salesman?.code || sale.salesmanCode})` : ""}
         </p>
         {(sale.items || []).map((item, idx) => (
-          <div key={`${item.productId}-${idx}`} style={{ borderTop: `1px solid ${LINE}`, padding: "8px 0" }}>
-            {item.image ? (
-              <img src={item.image} alt="" width={48} height={60} style={{ objectFit: "cover", borderRadius: 4, marginBottom: 4 }} />
-            ) : null}
+          <div key={`${item.productId}-${idx}`} style={{ borderTop: thermalLine, padding: "6px 0" }}>
             <div>{item.name}</div>
-            <div style={{ fontSize: 10, color: MUTED }}>
+            <div style={{ fontSize: 11, color: thermalInk }}>
               {item.articleNumber} · {item.color} · {item.size}
             </div>
             {showOriginal ? (
-              <div style={{ fontSize: 10, color: MUTED }}>
+              <div style={{ fontSize: 11, color: thermalInk }}>
                 {t("sales.originalPrice")} {formatMoney(itemOriginalPrice(item), currency)} · {t("sales.sellingPrice")} {formatMoney(item.unitPrice, currency)}
               </div>
             ) : null}
@@ -83,13 +94,13 @@ export function ReceiptDocument({ sale, style = "a4", id = "invoice-print" }) {
               <span>{formatMoney(itemSellingAmount(item), currency)}</span>
             </div>
             {item.returnedQty ? (
-              <div style={{ fontSize: 10, color: REFUND }}>
+              <div style={{ fontSize: 11, color: thermalInk, fontWeight: 700 }}>
                 {t("sales.returned")}: {item.returnedQty}
               </div>
             ) : null}
           </div>
         ))}
-        <div style={{ borderTop: `1px solid ${INK}`, marginTop: 8, paddingTop: 8, textAlign: "right" }}>
+        <div style={{ borderTop: `2px solid ${thermalInk}`, marginTop: 6, paddingTop: 8, textAlign: "right" }}>
           <p style={{ margin: "0 0 4px" }}>
             {t("pos.subtotal")}: {formatMoney(sale.itemsSubtotal, currency)}
           </p>
@@ -100,7 +111,7 @@ export function ReceiptDocument({ sale, style = "a4", id = "invoice-print" }) {
             {t("pos.grandTotal")}: {formatMoney(sale.grandTotal, currency)}
           </p>
           {saleRefundedTotal(sale) > 0 ? (
-            <p style={{ margin: "0 0 4px", color: REFUND }}>
+            <p style={{ margin: "0 0 4px", fontWeight: 700 }}>
               {t("sales.refund")}: {formatMoney(saleRefundedTotal(sale), currency)}
             </p>
           ) : null}
@@ -118,7 +129,7 @@ export function ReceiptDocument({ sale, style = "a4", id = "invoice-print" }) {
             </>
           ) : null}
         </div>
-        <p style={{ marginTop: 20, textAlign: "center", fontSize: 11, color: MUTED }}>
+        <p style={{ marginTop: 16, textAlign: "center", fontSize: 11, color: thermalInk }}>
           {settings.receiptFooter || t("invoice.thanks")}
         </p>
       </div>
@@ -128,6 +139,7 @@ export function ReceiptDocument({ sale, style = "a4", id = "invoice-print" }) {
   return (
     <div
       id={id}
+      data-receipt="a4"
       style={{
         width: 794,
         margin: "0 auto",
