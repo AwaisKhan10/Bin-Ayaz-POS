@@ -4,7 +4,7 @@ import { BRAND } from "@/config/brand";
 import { BarcodeMark } from "@/components/barcode/barcode-mark";
 import { barcodePrintValue } from "@/lib/barcode";
 
-/** On-screen preview — landscape 4×3 cm sticker (slightly inset like print). */
+/** On-screen preview of the 40mm × 30mm shop barcode sticker. */
 export function BarcodeLabelPreview({
   brand = BRAND.shortName,
   article = "",
@@ -18,67 +18,63 @@ export function BarcodeLabelPreview({
     <div
       className={className}
       style={{
-        width: 200,
-        height: 150,
+        width: 160,
+        height: 120,
         boxSizing: "border-box",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
+        padding: 4,
         background: "#fff",
         color: "#000",
         border: "1px solid #d4d4d4",
+        display: "flex",
+        flexDirection: "column",
         fontFamily: "Helvetica, Arial, sans-serif",
       }}
     >
       <div
         style={{
-          width: 170,
-          height: 120,
-          boxSizing: "border-box",
-          display: "flex",
-          flexDirection: "column",
-          overflow: "hidden",
+          display: "grid",
+          gridTemplateColumns: "1fr 1fr",
+          border: "1px solid #000",
+          flex: "0 0 auto",
         }}
       >
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", border: "1px solid #000" }}>
-          <div style={cellStyle}>{brand || BRAND.shortName}</div>
-          <div style={{ ...cellStyle, borderLeft: "1px solid #000" }}>{article || "—"}</div>
-        </div>
-        <div
-          style={{
-            flex: "1 1 auto",
-            minHeight: 0,
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            borderLeft: "1px solid #000",
-            borderRight: "1px solid #000",
-            padding: "2px 4px",
-          }}
-        >
-          {code ? (
-            <>
-              <BarcodeMark value={code} height={28} width={0.95} />
-              <div
-                style={{
-                  marginTop: 2,
-                  fontSize: 9,
-                  fontFamily: "ui-monospace, Menlo, monospace",
-                  fontWeight: 700,
-                }}
-              >
-                {code}
-              </div>
-            </>
-          ) : (
-            <div style={{ fontSize: 10, color: "#666" }}>Barcode</div>
-          )}
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", border: "1px solid #000" }}>
-          <div style={cellStyle}>{color || "—"}</div>
-          <div style={{ ...cellStyle, borderLeft: "1px solid #000" }}>{size || "—"}</div>
-        </div>
+        <div style={cellStyle}>{brand || BRAND.shortName}</div>
+        <div style={{ ...cellStyle, borderLeft: "1px solid #000" }}>{article || "—"}</div>
+      </div>
+      <div
+        style={{
+          flex: "1 1 auto",
+          minHeight: 0,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          borderLeft: "1px solid #000",
+          borderRight: "1px solid #000",
+          padding: "2px 4px",
+        }}
+      >
+        {code ? (
+          <>
+            <BarcodeMark value={code} height={36} width={1.1} />
+            <div style={{ marginTop: 2, fontSize: 10, fontFamily: "ui-monospace, Menlo, monospace", fontWeight: 700 }}>
+              {code}
+            </div>
+          </>
+        ) : (
+          <div style={{ fontSize: 10, color: "#666" }}>Barcode</div>
+        )}
+      </div>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "1fr 1fr",
+          border: "1px solid #000",
+          flex: "0 0 auto",
+        }}
+      >
+        <div style={cellStyle}>{color || "—"}</div>
+        <div style={{ ...cellStyle, borderLeft: "1px solid #000" }}>{size || "—"}</div>
       </div>
     </div>
   );
