@@ -450,7 +450,7 @@ export const ur = {
     title: "انوائس",
     thermal: "تھرمل رسید (80mm)",
     a4: "A4 انوائس",
-    thermalPrintTip: "پرنٹ ڈائیلاگ: SPEED-X پرنٹر، پیپر 80mm، Fit to page بند رکھیں۔ پرنٹ کے لیے pop-up allow کریں۔",
+    thermalPrintTip: "رسید = صرف 80mm رول پرنٹر (40×30 بارکوڈ پرنٹر مت لگائیں)۔ Scale 100%، Fit OFF۔ Pop-up allow کریں۔",
     number: "انوائس نمبر",
     billedBy: "بل کرنے والا",
     servedBy: "سیلز مین",

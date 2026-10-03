@@ -450,7 +450,7 @@ export const en = {
     title: "Invoice",
     thermal: "Thermal receipt (80mm)",
     a4: "A4 invoice",
-    thermalPrintTip: "Print dialog: SPEED-X printer, paper 80mm, turn OFF Fit to page / Shrink to fit. Allow pop-ups for print.",
+    thermalPrintTip: "Receipt = 80mm roll printer only (not the 40×30 barcode printer). Scale 100%, Fit OFF. Allow pop-ups.",
     number: "Invoice no.",
     billedBy: "Billed by",
     servedBy: "Salesman",
