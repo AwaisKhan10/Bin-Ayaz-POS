@@ -25,7 +25,7 @@ import { useSettingsStore } from "@/store/settings.store";
 import { splitLabels } from "@/lib/variants";
 import { cn } from "@/lib/utils";
 
-const SETUP_KEY = "bin-ayaz.barcode-printer-setup-done";
+const SETUP_KEY = "bin-ayaz.barcode-printer-setup-v2";
 
 export function BarcodesScreen() {
   const { t } = useI18n();
