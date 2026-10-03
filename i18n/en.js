@@ -419,6 +419,12 @@ export const en = {
     notFound: "Sale not found.",
     alreadyReturned: "This ticket has nothing left to return.",
     nothingToReturn: "Select at least one item to return.",
+    deleteTitle: "Delete this sale permanently?",
+    deleteBody:
+      "This fully removes the sale from history and Firebase. Remaining stock that was not returned will be restored.",
+    deleteFailed: "Could not delete this sale.",
+    deleted: "Sale deleted. Stock restored.",
+    forbidden: "Only the owner can delete sales.",
   },
   returnsPage: {
     title: "Return products",
@@ -581,6 +587,7 @@ export const en = {
     product_deleted: "Product deleted",
     stock_changed: "Stock changed",
     sale_created: "Sale created",
+    sale_deleted: "Sale deleted",
     sale_cancelled: "Sale cancelled",
     sale_returned: "Sale returned",
     user_created: "User created",

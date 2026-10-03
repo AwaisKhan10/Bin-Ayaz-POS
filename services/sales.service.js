@@ -6,7 +6,8 @@ import { useAuthStore } from "@/store/auth.store";
 import { useDataStore } from "@/store/data.store";
 import { useSettingsStore } from "@/store/settings.store";
 import { useUiStore } from "@/store/ui.store";
-import { COLLECTIONS, upsertCloudDoc } from "@/lib/firebase/cloud";
+import { COLLECTIONS, deleteCloudDoc, upsertCloudDoc } from "@/lib/firebase/cloud";
+import { canDeleteSale } from "@/lib/permissions";
 
 function pad(n) {
   return String(n).padStart(5, "0");
@@ -243,6 +244,44 @@ export const salesService = {
       href: `/sales?sale=${saleId}`,
     });
     return { ok: true, sale: this.get(saleId), refund: ret };
+  },
+
+  async remove(saleId) {
+    const user = useAuthStore.getState().user;
+    if (!canDeleteSale(user?.role)) return { ok: false, error: "forbidden" };
+
+    const store = useDataStore.getState();
+    const current = store.sales.find((s) => s.id === saleId);
+    if (!current) return { ok: false, error: "notFound" };
+
+    const restoreLines = (current.items ?? [])
+      .map((item) => ({
+        productId: item.productId,
+        quantity: remainingQty(item),
+        color: item.color,
+        size: item.size,
+      }))
+      .filter((line) => line.productId && line.quantity > 0);
+
+    if (restoreLines.length) {
+      store.restoreStockForReturn(restoreLines);
+      pushProducts([...new Set(restoreLines.map((line) => line.productId))]);
+    }
+
+    store.removeSale(saleId);
+    store.logActivity({
+      userId: user?.id,
+      action: "sale_deleted",
+      description: `Deleted sale ${current.invoiceNumber}. Stock restored for unsold remainder.`,
+    });
+
+    try {
+      await deleteCloudDoc(COLLECTIONS.sales, saleId);
+      return { ok: true };
+    } catch (error) {
+      console.error("sale delete", error);
+      return { ok: false, error: "network" };
+    }
   },
 };
 

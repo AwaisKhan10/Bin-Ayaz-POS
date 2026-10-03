@@ -419,6 +419,12 @@ export const ur = {
     notFound: "سیل نہیں ملی۔",
     alreadyReturned: "اس ٹکٹ میں ریٹرن کے لیے کچھ باقی نہیں۔",
     nothingToReturn: "ریٹرن کے لیے کم از کم ایک آئٹم منتخب کریں۔",
+    deleteTitle: "اس سیل کو مکمل حذف کریں؟",
+    deleteBody:
+      "یہ سیل تاریخ اور Firebase سے مکمل ہٹ جائے گی۔ جو اسٹاک ابھی ریٹرن نہیں ہوا وہ بحال ہو جائے گا۔",
+    deleteFailed: "سیل حذف نہیں ہو سکی۔",
+    deleted: "سیل حذف ہو گئی۔ اسٹاک بحال ہو گیا۔",
+    forbidden: "صرف مالک سیل حذف کر سکتا ہے۔",
   },
   returnsPage: {
     title: "ریٹرن پروڈکٹس",
@@ -581,6 +587,7 @@ export const ur = {
     product_deleted: "پروڈکٹ حذف",
     stock_changed: "اسٹاک تبدیل",
     sale_created: "سیل بنائی",
+    sale_deleted: "سیل حذف",
     sale_cancelled: "سیل منسوخ",
     sale_returned: "سیل ریٹرن",
     user_created: "یوزر بنایا",

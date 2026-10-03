@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Copy, Download, Eye, Printer, Undo2 } from "lucide-react";
+import { toast } from "sonner";
+import { Copy, Download, Eye, Printer, Trash2, Undo2 } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { TableWrap, THead, Th, Td } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Modal } from "@/components/ui/modal";
+import { ConfirmDialog, Modal } from "@/components/ui/modal";
 import { Pagination, paginate } from "@/components/ui/pagination";
 import { InvoicePreview } from "@/features/pos/invoice-preview";
 import { printSaleReceipt } from "@/lib/print-invoice";
@@ -20,7 +21,7 @@ import { useDataStore } from "@/store/data.store";
 import { useSettingsStore } from "@/store/settings.store";
 import { salesService } from "@/services/sales.service";
 import { userService } from "@/services/user.service";
-import { canProcessReturn, canViewProfit } from "@/lib/permissions";
+import { canDeleteSale, canProcessReturn, canViewProfit } from "@/lib/permissions";
 import { formatMoney } from "@/lib/currency";
 import { formatDate, formatTime } from "@/lib/format";
 import { ROUTES } from "@/constants/routes";
@@ -61,9 +62,11 @@ export function SalesScreen() {
   const [page, setPage] = useState(1);
   const [view, setView] = useState(null);
   const [returning, setReturning] = useState(null);
+  const [deleting, setDeleting] = useState(null);
   const { busy, downloadPdf } = useReceiptDownload();
   const showProfit = canViewProfit(role);
   const allowReturn = FEATURE_FLAGS.returns && canProcessReturn(role);
+  const allowDelete = canDeleteSale(role);
   const cashiers = userService.cashiers();
   const salesmen = userService.salesmen();
 
@@ -204,6 +207,17 @@ export function SalesScreen() {
                       {t("sales.return")}
                     </Button>
                   ) : null}
+                  {allowDelete ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="text-error"
+                      onClick={() => setDeleting(s)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                      {t("common.delete")}
+                    </Button>
+                  ) : null}
                 </div>
               </Td>
             </tr>
@@ -225,6 +239,24 @@ export function SalesScreen() {
         onOpenChange={(open) => !open && setReturning(null)}
         onReturned={(next) => {
           if (view?.id === next.id) setView(next);
+        }}
+      />
+      <ConfirmDialog
+        open={Boolean(deleting)}
+        onOpenChange={(open) => !open && setDeleting(null)}
+        title={t("sales.deleteTitle")}
+        body={t("sales.deleteBody")}
+        confirmLabel={t("common.delete")}
+        danger
+        onConfirm={async () => {
+          const result = await salesService.remove(deleting.id);
+          if (!result.ok) {
+            toast.error(t(`sales.${result.error}`) || t("sales.deleteFailed"));
+            return;
+          }
+          if (view?.id === deleting.id) setView(null);
+          if (returning?.id === deleting.id) setReturning(null);
+          toast.success(t("sales.deleted"));
         }}
       />
     </div>

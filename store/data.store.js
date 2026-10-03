@@ -130,6 +130,10 @@ export const useDataStore = create(
         }));
       },
 
+      removeSale: (id) => {
+        set((state) => ({ sales: state.sales.filter((sale) => sale.id !== id) }));
+      },
+
       migratePersisted: () => {
         set((state) => ({
           users: migrateUsers(state.users),
