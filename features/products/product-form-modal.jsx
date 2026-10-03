@@ -17,6 +17,7 @@ import { useDataStore } from "@/store/data.store";
 import { productService } from "@/services/product.service";
 import { productSchema } from "@/schemas/forms";
 import { canViewCostPrice } from "@/lib/permissions";
+import { generateProductBarcode } from "@/lib/barcode";
 import { cn } from "@/lib/utils";
 import { editableMatrix, groupedStock, matrixFor, totalStock } from "@/lib/variants";
 
@@ -277,8 +278,11 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
         image: colorImages.find((row) => row.color.toLowerCase() === color.toLowerCase())?.image || "",
       }))
       .filter((row) => row.image);
+    const barcode =
+      String(values.barcode || "").trim() || generateProductBarcode(values.articleNumber);
     const payload = {
       ...values,
+      barcode,
       color: colors.join(", "),
       size: sizes.join(", "),
       colors,
@@ -357,19 +361,44 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
           <p className="mt-1.5 text-[11px] text-muted">{t("products.articleHint")}</p>
           {existingId ? <p className="mt-1 text-sm text-success">{t("products.articleExists")}</p> : null}
         </Field>
-        {[
-          ["name", "products.name"],
-          ["barcode", "products.barcode"],
-          ["brand", "products.brand"],
-        ].map(([name, label]) => (
-          <Field
-            key={name}
-            label={t(label)}
-            error={form.formState.errors[name] ? t(form.formState.errors[name].message) : ""}
-          >
-            <Input {...form.register(name)} />
-          </Field>
-        ))}
+        <Field
+          label={t("products.name")}
+          error={form.formState.errors.name ? t(form.formState.errors.name.message) : ""}
+        >
+          <Input {...form.register("name")} />
+        </Field>
+        <Field
+          label={t("products.barcode")}
+          error={form.formState.errors.barcode ? t(form.formState.errors.barcode.message) : ""}
+        >
+          <div className="flex gap-2">
+            <Input
+              {...form.register("barcode")}
+              className="min-w-0 flex-1 font-mono"
+              placeholder={t("products.barcodePlaceholder")}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              className="shrink-0"
+              onClick={() => {
+                const article = form.getValues("articleNumber");
+                const code = generateProductBarcode(article);
+                form.setValue("barcode", code, { shouldDirty: true, shouldValidate: true });
+                toast.success(t("products.barcodeGenerated"));
+              }}
+            >
+              {t("products.generateBarcode")}
+            </Button>
+          </div>
+          <p className="mt-1.5 text-[11px] text-muted">{t("products.barcodeFieldHint")}</p>
+        </Field>
+        <Field
+          label={t("products.brand")}
+          error={form.formState.errors.brand ? t(form.formState.errors.brand.message) : ""}
+        >
+          <Input {...form.register("brand")} />
+        </Field>
         <MultiValueField
           label={t("products.color")}
           hint={t("products.colorsHint")}

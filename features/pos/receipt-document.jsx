@@ -7,6 +7,8 @@ import { changeDue } from "@/lib/calculations";
 import { itemOriginalPrice, itemSellingAmount, saleRefundedTotal } from "@/lib/sales";
 import { useI18n } from "@/i18n/provider";
 import { useSettingsStore } from "@/store/settings.store";
+import { BarcodeMark } from "@/components/barcode/barcode-mark";
+import { barcodePrintValue } from "@/lib/barcode";
 
 const INK = "#111111";
 const MUTED = "#5c5c5c";
@@ -24,20 +26,22 @@ export function ReceiptDocument({ sale, style = "a4", id = "invoice-print" }) {
   const showOriginal = sale.showOriginalPrice === true;
 
   if (thermal) {
-    const thermalInk = "#000000";
-    const thermalLine = "1px dashed #000000";
+    const ink = "#000000";
+    const dash = "1px dashed #000000";
+    const invoiceCode = barcodePrintValue(sale.invoiceNumber);
     return (
       <div
         id={id}
         data-receipt="thermal"
+        className="thermal-print-root"
         style={{
           width: "72mm",
           maxWidth: "72mm",
           margin: "0 auto",
-          padding: "3mm 2mm 8mm",
+          padding: "2mm 2mm 6mm",
           boxSizing: "border-box",
           background: "#ffffff",
-          color: thermalInk,
+          color: ink,
           fontFamily: "Helvetica, Arial, sans-serif",
           fontSize: 12,
           lineHeight: 1.35,
@@ -45,91 +49,108 @@ export function ReceiptDocument({ sale, style = "a4", id = "invoice-print" }) {
       >
         {settings.receiptShowLogo ? (
           <img
-            src={BRAND.logoSrc}
+            src={BRAND.thermalLogoSrc || BRAND.logoSrc}
             alt={BRAND.logoAlt}
             style={{
               display: "block",
-              margin: "0 auto",
-              width: "46mm",
+              margin: "0 auto 2mm",
+              width: "48mm",
               maxWidth: "100%",
               height: "auto",
               background: "#ffffff",
-              filter: "invert(1) grayscale(1) contrast(1000%)",
-              WebkitFilter: "invert(1) grayscale(1) contrast(1000%)",
             }}
           />
         ) : null}
-        <p style={{ margin: "8px 0 0", textAlign: "center", fontWeight: 700, letterSpacing: "0.08em", color: thermalInk }}>
-          {settings.companyName}
+        <p style={{ margin: 0, textAlign: "center", fontWeight: 700, fontSize: 14, letterSpacing: "0.04em" }}>
+          {settings.companyName || BRAND.name}
         </p>
-        <div style={{ margin: "6px auto", height: 2, width: 48, background: thermalInk }} />
-        <p style={{ margin: "10px 0 3px" }}>
+        <p style={{ margin: "2px 0 0", textAlign: "center", fontSize: 10 }}>{BRAND.address}</p>
+        <p style={{ margin: "1px 0 0", textAlign: "center", fontSize: 10 }}>{BRAND.phone}</p>
+        <div style={{ borderTop: dash, margin: "3mm 0" }} />
+        <p style={{ margin: "0 0 2px" }}>
           {t("invoice.number")}: <strong>{sale.invoiceNumber}</strong>
         </p>
-        <p style={{ margin: "0 0 3px" }}>
+        <p style={{ margin: "0 0 2px" }}>
           {t("sales.date")}: {formatDate(sale.createdAt)} {formatTime(sale.createdAt)}
         </p>
-        <p style={{ margin: "0 0 3px" }}>
+        <p style={{ margin: "0 0 2px" }}>
           {t("invoice.billedBy")}: {sale.cashier?.name ?? "-"}
         </p>
-        <p style={{ margin: "0 0 8px" }}>
+        <p style={{ margin: "0 0 2px" }}>
           {t("invoice.servedBy")}: {sale.salesman?.name ?? "-"}
           {sale.salesman?.code || sale.salesmanCode ? ` (${sale.salesman?.code || sale.salesmanCode})` : ""}
         </p>
+        <div style={{ borderTop: dash, margin: "2mm 0 0" }} />
         {(sale.items || []).map((item, idx) => (
-          <div key={`${item.productId}-${idx}`} style={{ borderTop: thermalLine, padding: "6px 0" }}>
-            <div>{item.name}</div>
-            <div style={{ fontSize: 11, color: thermalInk }}>
-              {item.articleNumber} · {item.color} · {item.size}
+          <div key={`${item.productId}-${idx}`} style={{ borderBottom: dash, padding: "2mm 0" }}>
+            <div style={{ fontWeight: 600 }}>{item.name}</div>
+            <div style={{ fontSize: 11 }}>
+              {[item.articleNumber, item.color, item.size].filter(Boolean).join(" · ")}
             </div>
             {showOriginal ? (
-              <div style={{ fontSize: 11, color: thermalInk }}>
-                {t("sales.originalPrice")} {formatMoney(itemOriginalPrice(item), currency)} · {t("sales.sellingPrice")} {formatMoney(item.unitPrice, currency)}
+              <div style={{ fontSize: 11 }}>
+                {t("sales.originalPrice")} {formatMoney(itemOriginalPrice(item), currency)} ·{" "}
+                {t("sales.sellingPrice")} {formatMoney(item.unitPrice, currency)}
               </div>
             ) : null}
             <div style={{ display: "flex", justifyContent: "space-between" }}>
               <span>
                 {item.quantity} x {formatMoney(item.unitPrice, currency)}
               </span>
-              <span>{formatMoney(itemSellingAmount(item), currency)}</span>
+              <span style={{ fontWeight: 700 }}>{formatMoney(itemSellingAmount(item), currency)}</span>
             </div>
             {item.returnedQty ? (
-              <div style={{ fontSize: 11, color: thermalInk, fontWeight: 700 }}>
+              <div style={{ fontSize: 11, fontWeight: 700 }}>
                 {t("sales.returned")}: {item.returnedQty}
               </div>
             ) : null}
           </div>
         ))}
-        <div style={{ borderTop: `2px solid ${thermalInk}`, marginTop: 6, paddingTop: 8, textAlign: "right" }}>
-          <p style={{ margin: "0 0 4px" }}>
-            {t("pos.subtotal")}: {formatMoney(sale.itemsSubtotal, currency)}
-          </p>
-          <p style={{ margin: "0 0 4px" }}>
-            {t("pos.discount")}: {formatMoney(sale.totalDiscount, currency)}
-          </p>
-          <p style={{ margin: "8px 0 4px", fontSize: 16, fontWeight: 700 }}>
-            {t("pos.grandTotal")}: {formatMoney(sale.grandTotal, currency)}
-          </p>
+        <div style={{ borderTop: `2px solid ${ink}`, marginTop: 4, paddingTop: 6 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 2 }}>
+            <span>{t("pos.subtotal")}</span>
+            <span>{formatMoney(sale.itemsSubtotal, currency)}</span>
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 2 }}>
+            <span>{t("pos.discount")}</span>
+            <span>{formatMoney(sale.totalDiscount, currency)}</span>
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, fontWeight: 700, margin: "4px 0" }}>
+            <span>{t("pos.grandTotal")}</span>
+            <span>{formatMoney(sale.grandTotal, currency)}</span>
+          </div>
           {saleRefundedTotal(sale) > 0 ? (
-            <p style={{ margin: "0 0 4px", fontWeight: 700 }}>
-              {t("sales.refund")}: {formatMoney(saleRefundedTotal(sale), currency)}
-            </p>
+            <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 700 }}>
+              <span>{t("sales.refund")}</span>
+              <span>{formatMoney(saleRefundedTotal(sale), currency)}</span>
+            </div>
           ) : null}
-          <p style={{ margin: "0 0 4px" }}>
-            {t("pos.payment")}: {t(`pos.${sale.paymentMethod}`)}
-          </p>
+          <div style={{ display: "flex", justifyContent: "space-between" }}>
+            <span>{t("pos.payment")}</span>
+            <span>{t(`pos.${sale.paymentMethod}`)}</span>
+          </div>
           {sale.paymentMethod === "cash" ? (
             <>
-              <p style={{ margin: "0 0 4px" }}>
-                {t("pos.cashReceived")}: {formatMoney(sale.cashReceived, currency)}
-              </p>
-              <p style={{ margin: 0 }}>
-                {t("pos.change")}: {formatMoney(change, currency)}
-              </p>
+              <div style={{ display: "flex", justifyContent: "space-between" }}>
+                <span>{t("pos.cashReceived")}</span>
+                <span>{formatMoney(sale.cashReceived, currency)}</span>
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between" }}>
+                <span>{t("pos.change")}</span>
+                <span>{formatMoney(change, currency)}</span>
+              </div>
             </>
           ) : null}
         </div>
-        <p style={{ marginTop: 16, textAlign: "center", fontSize: 11, color: thermalInk }}>
+        {invoiceCode ? (
+          <div style={{ marginTop: 10, textAlign: "center" }}>
+            <BarcodeMark value={invoiceCode} height={44} width={1.4} />
+            <p style={{ margin: "4px 0 0", fontSize: 10, fontFamily: "ui-monospace, Menlo, monospace" }}>
+              {sale.invoiceNumber}
+            </p>
+          </div>
+        ) : null}
+        <p style={{ marginTop: 10, textAlign: "center", fontSize: 11 }}>
           {settings.receiptFooter || t("invoice.thanks")}
         </p>
       </div>

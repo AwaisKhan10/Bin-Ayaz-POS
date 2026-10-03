@@ -227,39 +227,8 @@ html[lang="ur"] .font-display {
   transform-origin: var(--radix-dropdown-menu-content-transform-origin);
 }
 
+/* Thermal/A4 receipts print via a dedicated window (lib/print-invoice.js). */
 @media print {
-  * {
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-  }
-
-  body * {
-    visibility: hidden;
-  }
-  #invoice-print,
-  #invoice-print * {
-    visibility: visible;
-  }
-  #invoice-print {
-    position: absolute;
-    left: 0;
-    top: 0;
-    right: auto;
-    bottom: auto;
-    background: white !important;
-    color: black !important;
-    box-shadow: none !important;
-  }
-  #invoice-print[data-receipt="thermal"] {
-    width: 72mm !important;
-    max-width: 72mm !important;
-    margin: 0 !important;
-    padding: 2mm 2mm 8mm !important;
-  }
-  #invoice-print[data-receipt="thermal"] img {
-    background: #ffffff !important;
-    filter: invert(1) grayscale(1) contrast(1000%) !important;
-  }
   .no-print {
     display: none !important;
   }

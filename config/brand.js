@@ -3,6 +3,8 @@ export const BRAND = {
   shortName: "Bin Ayaz",
   tagline: "Men's winter wear, cut for the season.",
   logoSrc: "/bin-ayaz-logo.png",
+  /** Black logo for 80mm thermal receipts (SPEED-X SP-200U). */
+  thermalLogoSrc: "/bin-ayaz-logo-thermal.png",
   logoAlt: "Bin Ayaz Fashion",
   legalName: "Bin Ayaz Fashion",
   address: "Opposite to Gharib Market, Bank Road, Mardan",

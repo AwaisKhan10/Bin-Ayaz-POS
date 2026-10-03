@@ -18,7 +18,7 @@ import { Badge, StockBadge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ConfirmDialog, Modal } from "@/components/ui/modal";
 import { InvoicePreview } from "@/features/pos/invoice-preview";
-import { printInvoice } from "@/lib/print-invoice";
+import { printSaleReceipt } from "@/lib/print-invoice";
 import { SalesmanPicker } from "@/features/pos/salesman-picker";
 import { useI18n } from "@/i18n/provider";
 import { useAuthStore } from "@/store/auth.store";
@@ -664,7 +664,7 @@ export function PosScreen() {
             <InvoicePreview
               sale={invoiceSale}
               style={invoiceStyle}
-              onPrint={() => printInvoice(invoiceStyle)}
+              onPrint={() => printSaleReceipt({ sale: invoiceSale, style: invoiceStyle, t })}
             />
           </>
         ) : null}

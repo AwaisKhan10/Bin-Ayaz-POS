@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Eye, Pencil, Plus, Trash2 } from "lucide-react";
+import { Barcode, Eye, Package, Pencil, Plus, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,6 +15,7 @@ import { Pagination, paginate } from "@/components/ui/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ProductThumb } from "@/components/products/product-thumb";
 import { ProductFormModal } from "@/features/products/product-form-modal";
+import { BarcodePrintModal } from "@/features/products/barcode-print-modal";
 import { useI18n } from "@/i18n/provider";
 import { useAuthStore } from "@/store/auth.store";
 import { useDataStore } from "@/store/data.store";
@@ -23,7 +24,7 @@ import { productService } from "@/services/product.service";
 import { canManageProducts, canViewCostPrice } from "@/lib/permissions";
 import { formatMoney } from "@/lib/currency";
 import { productPath } from "@/constants/routes";
-import { Package } from "lucide-react";
+import { productScanCode } from "@/lib/barcode";
 import { groupedStock, stockRows } from "@/lib/variants";
 
 function StockBreakdown({ product, axis }) {
@@ -53,16 +54,14 @@ export function ProductsScreen() {
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
+  const [barcodeProduct, setBarcodeProduct] = useState(null);
   const allowed = canManageProducts(role);
   const showCost = canViewCostPrice(role);
 
-  const filtered = useMemo(
-    () => {
-      void products;
-      return productService.list({ query, categoryId });
-    },
-    [query, categoryId, products]
-  );
+  const filtered = useMemo(() => {
+    void products;
+    return productService.list({ query, categoryId });
+  }, [query, categoryId, products]);
   const table = paginate(filtered, page, 10);
 
   if (!allowed) {
@@ -73,7 +72,7 @@ export function ProductsScreen() {
     <div>
       <PageHeader
         title={t("products.title")}
-        subtitle={t("products.subtitle")}
+        subtitle={t("products.barcodePanelHint")}
         actions={
           <Button onClick={() => setEditing("new")}>
             <Plus className="h-4 w-4" />
@@ -107,11 +106,12 @@ export function ProductsScreen() {
           ))}
         </Select>
       </div>
-      <TableWrap>
+      <TableWrap tableClassName="min-w-[1180px]">
         <THead>
           <tr>
             <Th>{t("products.name")}</Th>
             <Th>{t("products.article")}</Th>
+            <Th>{t("products.barcode")}</Th>
             <Th>{t("products.category")}</Th>
             <Th>{t("products.color")}</Th>
             <Th>{t("products.size")}</Th>
@@ -119,7 +119,7 @@ export function ProductsScreen() {
             <Th>{t("products.sale")}</Th>
             <Th>{t("products.stock")}</Th>
             <Th>{t("common.status")}</Th>
-            <Th>{t("common.actions")}</Th>
+            <Th className="min-w-[340px]">{t("common.actions")}</Th>
           </tr>
         </THead>
         <tbody>
@@ -136,6 +136,7 @@ export function ProductsScreen() {
                 </button>
               </Td>
               <Td className="font-mono text-xs">{p.articleNumber}</Td>
+              <Td className="font-mono text-xs">{productScanCode(p) || "—"}</Td>
               <Td>{categories.find((c) => c.id === p.categoryId)?.name}</Td>
               <Td>
                 <StockBreakdown product={p} axis="color" />
@@ -153,6 +154,10 @@ export function ProductsScreen() {
               </Td>
               <Td>
                 <div className="flex flex-wrap gap-1.5">
+                  <Button size="sm" onClick={() => setBarcodeProduct(p)}>
+                    <Barcode className="h-4 w-4" />
+                    {t("products.barcodeShort")}
+                  </Button>
                   <Button size="sm" variant="outline" onClick={() => router.push(productPath(p.id))}>
                     <Eye className="h-4 w-4" />
                     {t("common.view")}
@@ -174,6 +179,15 @@ export function ProductsScreen() {
       <Pagination page={table.page} pageCount={table.pageCount} onPage={setPage} />
 
       <ProductFormModal editing={editing} onClose={() => setEditing(null)} />
+
+      {barcodeProduct ? (
+        <BarcodePrintModal
+          key={barcodeProduct.id}
+          product={barcodeProduct}
+          open
+          onOpenChange={(open) => !open && setBarcodeProduct(null)}
+        />
+      ) : null}
 
       <ConfirmDialog
         open={Boolean(deleting)}

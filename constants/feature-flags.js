@@ -10,6 +10,6 @@ export const FEATURE_FLAGS = {
   multipleBranches: false,
   multiStoreInventory: false,
   loyaltyProgram: false,
-  barcodeGeneration: false,
+  barcodeGeneration: true,
   advancedAccounting: false,
 };

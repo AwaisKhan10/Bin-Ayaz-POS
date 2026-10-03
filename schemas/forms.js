@@ -9,7 +9,7 @@ export const loginSchema = z.object({
 export const productSchema = z.object({
   name: z.string().min(2, "validation.required"),
   articleNumber: z.string().min(2, "validation.required"),
-  barcode: z.string().min(2, "validation.required"),
+  barcode: z.string().optional().default(""),
   categoryId: z.string().min(1, "validation.required"),
   brand: z.string().min(1, "validation.required"),
   color: z.string().min(1, "validation.required"),
