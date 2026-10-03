@@ -339,7 +339,7 @@ export const en = {
     barcodeHint: "Type your own barcode, or press Generate. It is saved on the product for POS scanning.",
     preview: "Label preview",
     sizeHint: "Default size: 4×3 cm (40×30 mm). One barcode centered on one card.",
-    printTip: "Allow popups for this site. Print dialog: Scale 100%, Fit OFF, Background graphics ON if shown.",
+    printTip: "Allow popups. A small window opens with the barcode — then Print. Do not close it early. Scale 100%, Fit OFF.",
     setupTitle: "Blank labels? Fix printer once (required)",
     setupBody:
       "If stickers come out white, the driver is shifting or sizing the page wrong. Set this once:",

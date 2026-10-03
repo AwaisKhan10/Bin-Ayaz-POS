@@ -339,7 +339,7 @@ export const ur = {
     barcodeHint: "اپنا بارکوڈ لکھیں، یا Generate دبائیں۔ یہ پروڈکٹ پر محفوظ ہو کر POS اسکین کے لیے استعمال ہوگا۔",
     preview: "لیبل پیش منظر",
     sizeHint: "Default سائز: 4×3 cm (40×30mm)۔ ایک بارکوڈ ایک کارڈ کے بیچ میں۔",
-    printTip: "اس سائٹ کے لیے popups Allow کریں۔ Print: Scale 100%، Fit OFF، Background graphics ON۔",
+    printTip: "Popups Allow کریں۔ چھوٹی window میں barcode دکھے گا — پھر Print۔ جلدی بند مت کریں۔ Scale 100%، Fit OFF۔",
     setupTitle: "خالی لیبل؟ پرنٹر ایک بار ٹھیک کریں (ضروری)",
     setupBody:
       "اگر سٹیکر سفید نکلیں تو ڈرائیور پیج غلط بھیج رہا ہے۔ ایک بار یہ سیٹ کریں:",
