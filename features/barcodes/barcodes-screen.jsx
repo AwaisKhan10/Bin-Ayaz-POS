@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Barcode, Printer, RefreshCw, Search } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
@@ -25,6 +25,8 @@ import { useSettingsStore } from "@/store/settings.store";
 import { splitLabels } from "@/lib/variants";
 import { cn } from "@/lib/utils";
 
+const SETUP_KEY = "bin-ayaz.barcode-printer-setup-done";
+
 export function BarcodesScreen() {
   const { t } = useI18n();
   const role = useAuthStore((s) => s.user?.role);
@@ -38,6 +40,24 @@ export function BarcodesScreen() {
   const [size, setSize] = useState("");
   const [barcode, setBarcode] = useState("");
   const [copies, setCopies] = useState("1");
+  const [showSetup, setShowSetup] = useState(false);
+
+  useEffect(() => {
+    try {
+      setShowSetup(localStorage.getItem(SETUP_KEY) !== "1");
+    } catch {
+      setShowSetup(true);
+    }
+  }, []);
+
+  const hideSetup = () => {
+    try {
+      localStorage.setItem(SETUP_KEY, "1");
+    } catch {
+      /* ignore */
+    }
+    setShowSetup(false);
+  };
 
   const filtered = useMemo(() => {
     void products;
@@ -106,6 +126,24 @@ export function BarcodesScreen() {
   return (
     <div>
       <PageHeader title={t("barcodes.title")} subtitle={t("barcodes.subtitle")} />
+
+      {showSetup ? (
+        <Card className="mb-4 border-amber-200 bg-amber-50 p-4 text-sm dark:border-amber-900/50 dark:bg-amber-950/30">
+          <p className="font-medium">{t("barcodes.setupTitle")}</p>
+          <p className="mt-1 text-muted">{t("barcodes.setupBody")}</p>
+          <ol className="mt-3 list-decimal space-y-1.5 ps-5 text-[13px] leading-snug">
+            <li>{t("barcodes.setup1")}</li>
+            <li>{t("barcodes.setup2")}</li>
+            <li>{t("barcodes.setup3")}</li>
+            <li>{t("barcodes.setup4")}</li>
+          </ol>
+          <div className="mt-3">
+            <Button type="button" variant="outline" size="sm" onClick={hideSetup}>
+              {t("barcodes.setupDone")}
+            </Button>
+          </div>
+        </Card>
+      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Card className="p-4">
