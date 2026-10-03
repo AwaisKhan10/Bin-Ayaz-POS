@@ -184,13 +184,13 @@ export function SalesScreen() {
                     variant="outline"
                     onClick={() => {
                       setView(s);
-                      window.setTimeout(() => printSaleReceipt({ sale: s, style: "a4", t }), 250);
+                      window.setTimeout(() => printSaleReceipt({ sale: s, t }), 250);
                     }}
                   >
                     <Printer className="h-4 w-4" />
                     {t("sales.print")}
                   </Button>
-                  <Button size="sm" disabled={busy} onClick={() => downloadPdf(s, { style: "a4" })}>
+                  <Button size="sm" disabled={busy} onClick={() => downloadPdf(s, { style: "thermal" })}>
                     <Download className="h-4 w-4" />
                     {t("sales.download")}
                   </Button>
@@ -215,8 +215,7 @@ export function SalesScreen() {
         {view ? (
           <InvoicePreview
             sale={view}
-            style="a4"
-            onPrint={() => printSaleReceipt({ sale: view, style: "a4", t })}
+            onPrint={() => printSaleReceipt({ sale: view, t })}
           />
         ) : null}
       </Modal>

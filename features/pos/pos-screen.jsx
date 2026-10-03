@@ -69,7 +69,6 @@ export function PosScreen() {
   const [scanning, setScanning] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const [invoiceSale, setInvoiceSale] = useState(null);
-  const [invoiceStyle, setInvoiceStyle] = useState(settings.defaultReceiptStyle);
   const [showOriginalPrice, setShowOriginalPrice] = useState(false);
   const [addedId, setAddedId] = useState(null);
   const ticketScrollRef = useRef(null);
@@ -646,27 +645,10 @@ export function PosScreen() {
         title={t("pos.invoice")}
       >
         {invoiceSale ? (
-          <>
-            <div className="no-print mb-3 flex gap-2">
-              <Button
-                variant={invoiceStyle === "thermal" ? "primary" : "outline"}
-                onClick={() => setInvoiceStyle("thermal")}
-              >
-                {t("invoice.thermal")}
-              </Button>
-              <Button
-                variant={invoiceStyle === "a4" ? "primary" : "outline"}
-                onClick={() => setInvoiceStyle("a4")}
-              >
-                {t("invoice.a4")}
-              </Button>
-            </div>
-            <InvoicePreview
-              sale={invoiceSale}
-              style={invoiceStyle}
-              onPrint={() => printSaleReceipt({ sale: invoiceSale, style: invoiceStyle, t })}
-            />
-          </>
+          <InvoicePreview
+            sale={invoiceSale}
+            onPrint={() => printSaleReceipt({ sale: invoiceSale, t })}
+          />
         ) : null}
       </Modal>
     </div>

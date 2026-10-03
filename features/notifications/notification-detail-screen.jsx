@@ -157,7 +157,7 @@ export function NotificationDetailScreen() {
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <Button onClick={() => setReceiptOpen(true)}>{t("notifications.viewReceipt")}</Button>
-            <Button variant="outline" disabled={busy} onClick={() => downloadPdf(sale, { style: "a4" })}>
+            <Button variant="outline" disabled={busy} onClick={() => downloadPdf(sale, { style: "thermal" })}>
               {t("sales.download")}
             </Button>
             <Button variant="outline" onClick={() => router.push(`${ROUTES.sales}?sale=${sale.id}`)}>
@@ -180,8 +180,7 @@ export function NotificationDetailScreen() {
         {sale ? (
           <InvoicePreview
             sale={sale}
-            style="a4"
-            onPrint={() => printSaleReceipt({ sale, style: "a4", t })}
+            onPrint={() => printSaleReceipt({ sale, t })}
           />
         ) : null}
       </Modal>

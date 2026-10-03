@@ -30,9 +30,9 @@ export function InvoiceCaptureProvider({ children }) {
   const jobRef = useRef(null);
   jobRef.current = job;
 
-  const captureNode = useCallback((sale, style = "a4") => {
+  const captureNode = useCallback((sale, style = "thermal") => {
     return new Promise((resolve, reject) => {
-      setJob({ sale, style, resolve, reject });
+      setJob({ sale, style: "thermal", resolve, reject });
     });
   }, []);
 
@@ -64,9 +64,9 @@ export function InvoiceCaptureProvider({ children }) {
         <div
           aria-hidden
           className="pointer-events-none fixed left-0 top-0"
-          style={{ opacity: 0.01, zIndex: 0, width: job.style === "thermal" ? "72mm" : 794 }}
+          style={{ opacity: 0.01, zIndex: 0, width: "72mm" }}
         >
-          <ReceiptDocument sale={job.sale} style={job.style} id="invoice-capture" />
+          <ReceiptDocument sale={job.sale} style="thermal" id="invoice-capture" />
         </div>
       ) : null}
     </InvoiceCaptureContext.Provider>

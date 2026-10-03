@@ -9,7 +9,8 @@ import { printSaleReceipt } from "@/lib/print-invoice";
 
 export { ReceiptDocument } from "@/features/pos/receipt-document";
 
-export function InvoicePreview({ sale, style = "a4", onPrint }) {
+/** Single project-wide receipt format (80mm thermal slip). */
+export function InvoicePreview({ sale, onPrint }) {
   const { t } = useI18n();
   const { busy, downloadPdf, downloadPng } = useReceiptDownload();
   if (!sale) return null;
@@ -20,33 +21,27 @@ export function InvoicePreview({ sale, style = "a4", onPrint }) {
       onPrint();
       return;
     }
-    printSaleReceipt({ sale, style, t });
+    printSaleReceipt({ sale, t });
   };
 
   return (
     <div>
-      {style === "thermal" ? (
-        <p className="no-print mb-2 text-xs text-muted">{t("invoice.thermalPrintTip")}</p>
-      ) : null}
+      <p className="no-print mb-2 text-xs text-muted">{t("invoice.thermalPrintTip")}</p>
       <div className="overflow-auto rounded-[10px] border border-border bg-white">
-        <ReceiptDocument sale={sale} style={style} />
+        <ReceiptDocument sale={sale} style="thermal" />
       </div>
       <div className="no-print mt-4 flex flex-wrap justify-end gap-2">
         <Button
           variant="outline"
           disabled={busy}
-          onClick={() =>
-            downloadPng(sale, { style: "a4", element: style === "a4" ? visibleNode() : undefined })
-          }
+          onClick={() => downloadPng(sale, { style: "thermal", element: visibleNode() })}
         >
           <Download className="h-4 w-4" />
           {t("invoice.downloadPng")}
         </Button>
         <Button
           disabled={busy}
-          onClick={() =>
-            downloadPdf(sale, { style: "a4", element: style === "a4" ? visibleNode() : undefined })
-          }
+          onClick={() => downloadPdf(sale, { style: "thermal", element: visibleNode() })}
         >
           <Download className="h-4 w-4" />
           {t("invoice.download")}

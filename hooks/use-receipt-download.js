@@ -33,22 +33,22 @@ export function useReceiptDownload() {
     return capture.captureNode(sale, style);
   };
 
-  const downloadPdf = (sale, { style = "a4", element } = {}) =>
+  const downloadPdf = (sale, { style = "thermal", element } = {}) =>
     run(async () => {
-      const node = await nodeFor(sale, style, element);
+      const node = await nodeFor(sale, "thermal", element);
       await downloadReceiptPdf({
         sale,
         settings,
         labels: receiptLabels(t, sale.paymentMethod),
-        style,
+        style: "thermal",
         element: node,
       });
     });
 
-  const downloadPng = (sale, { style = "a4", element } = {}) =>
+  const downloadPng = (sale, { style = "thermal", element } = {}) =>
     run(async () => {
-      const node = await nodeFor(sale, style, element);
-      await downloadReceiptPng({ sale, style, element: node });
+      const node = await nodeFor(sale, "thermal", element);
+      await downloadReceiptPng({ sale, style: "thermal", element: node });
     });
 
   return { busy, downloadPdf, downloadPng };
