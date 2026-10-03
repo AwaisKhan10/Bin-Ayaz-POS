@@ -17,7 +17,7 @@ import { useAuthStore } from "@/store/auth.store";
 import { useDataStore } from "@/store/data.store";
 import { productService } from "@/services/product.service";
 import { canManageProducts } from "@/lib/permissions";
-import { generateProductBarcode, productScanCode } from "@/lib/barcode";
+import { barcodePrintValue, generateProductBarcode, productScanCode } from "@/lib/barcode";
 import { printProductBarcodes } from "@/lib/print-barcode";
 import { BRAND } from "@/config/brand";
 import { formatMoney } from "@/lib/currency";
@@ -106,17 +106,39 @@ export function BarcodesScreen() {
     return saved;
   };
 
-  const print = () => {
-    const saved = save();
-    if (!saved) return;
+  const printProduct = (product, opts = {}) => {
+    if (!product) {
+      toast.error(t("barcodes.needProduct"));
+      return;
+    }
+    let code = barcodePrintValue(opts.barcode) || productScanCode(product);
+    if (!code) {
+      code = generateProductBarcode(product.articleNumber || product.name);
+    }
+    const saved = productService.update(product.id, { barcode: code });
+    if (product.id === selectedId) setBarcode(code);
+
     const ok = printProductBarcodes(saved, {
-      copies: Math.max(1, Math.min(100, Number(copies) || 1)),
-      color,
-      size,
-      barcode: String(barcode || "").trim(),
+      copies: Math.max(1, Math.min(100, Number(opts.copies ?? copies) || 1)),
+      color: opts.color ?? (product.id === selectedId ? color : splitLabels(product.color, product.colors)[0] || product.color || ""),
+      size: opts.size ?? (product.id === selectedId ? size : splitLabels(product.size, product.sizes)[0] || product.size || ""),
+      barcode: code,
     });
     if (ok) toast.success(t("products.barcodePrinted"));
     else toast.error(t("products.barcodePrintFailed"));
+  };
+
+  const print = () => {
+    if (!selected) {
+      toast.error(t("barcodes.needProduct"));
+      return;
+    }
+    printProduct(selected, {
+      barcode: String(barcode || "").trim(),
+      color,
+      size,
+      copies,
+    });
   };
 
   if (!allowed) {
@@ -164,22 +186,36 @@ export function BarcodesScreen() {
               filtered.map((product) => {
                 const active = product.id === selectedId;
                 return (
-                  <button
+                  <div
                     key={product.id}
-                    type="button"
-                    onClick={() => pickProduct(product)}
                     className={cn(
-                      "flex w-full items-center gap-3 px-3 py-2 text-start hover:bg-surface-2",
+                      "flex w-full items-center gap-2 px-2 py-2 hover:bg-surface-2",
                       active && "bg-brand-soft"
                     )}
                   >
-                    <ProductThumb product={product} className="h-10 w-10 shrink-0 rounded-md" sizes="40px" />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">{product.name}</p>
-                      <p className="font-mono text-[11px] text-muted">{product.articleNumber}</p>
-                    </div>
-                    <p className="text-xs text-secondary">{formatMoney(product.salePrice, currency)}</p>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => pickProduct(product)}
+                      className="flex min-w-0 flex-1 items-center gap-3 text-start"
+                    >
+                      <ProductThumb product={product} className="h-10 w-10 shrink-0 rounded-md" sizes="40px" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium">{product.name}</p>
+                        <p className="font-mono text-[11px] text-muted">{product.articleNumber}</p>
+                      </div>
+                      <p className="text-xs text-secondary">{formatMoney(product.salePrice, currency)}</p>
+                    </button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      className="h-8 w-8 shrink-0"
+                      title={t("products.printBarcode")}
+                      onClick={() => printProduct(product, { copies: 1 })}
+                    >
+                      <Printer className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
                 );
               })
             ) : (
