@@ -339,7 +339,7 @@ export const en = {
     barcodeHint: "Type your own barcode, or press Generate. It is saved on the product for POS scanning.",
     preview: "Label preview",
     sizeHint: "Default size: 4×3 cm (40×30 mm). One barcode centered on one card.",
-    printTip: "Allow popups. You must SEE the barcode in the small window before pressing Print. Scale 100%, Fit OFF.",
+    printTip: "Allow popups. Small window shows the 40×30 label — then Print. Scale 100%, Fit OFF. Use 4BARCODE printer.",
     setupTitle: "White sticker = heat never hit the paper — check this",
     setupBody:
       "Thermal has no ink — black areas are heat. If the small window shows the barcode but stickers stay white:",
