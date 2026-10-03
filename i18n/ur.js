@@ -339,7 +339,7 @@ export const ur = {
     barcodeHint: "اپنا بارکوڈ لکھیں، یا Generate دبائیں۔ یہ پروڈکٹ پر محفوظ ہو کر POS اسکین کے لیے استعمال ہوگا۔",
     preview: "لیبل پیش منظر",
     sizeHint: "Default سائز: 4×3 cm (40×30mm)۔ ایک بارکوڈ ایک کارڈ کے بیچ میں۔",
-    printTip: "پروڈکٹ پر پرنٹر آئیکن دبائیں — ایک Print ڈائیلاگ، پھر ہو گیا۔ Scale 100%، Fit بند۔",
+    printTip: "پرنٹر آئیکن → Print۔ Scale 100%، Fit بند۔ Popup Allow کریں۔ Barcode blank ہو تو Background graphics ON کریں۔",
     setupTitle: "ایک بار: Print = ایک کلک (4BARCODE)",
     setupBody:
       "ویب Windows پوری طرح چھپا نہیں سکتی، مگر اس سیٹ اپ کے بعد صرف ایک بار Print دبے گا۔ کارڈ = 4×3 cm:",
