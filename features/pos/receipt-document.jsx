@@ -7,8 +7,7 @@ import { changeDue } from "@/lib/calculations";
 import { itemOriginalPrice, itemSellingAmount, saleRefundedTotal } from "@/lib/sales";
 import { useI18n } from "@/i18n/provider";
 import { useSettingsStore } from "@/store/settings.store";
-import { BarcodeMark } from "@/components/barcode/barcode-mark";
-import { barcodePrintValue } from "@/lib/barcode";
+import { RECEIPT_POLICY_UR } from "@/lib/receipt-policy";
 
 /** Single project-wide 80mm thermal receipt (view / print / download). */
 export function ReceiptDocument({ sale, style = "thermal", id = "invoice-print" }) {
@@ -22,7 +21,6 @@ export function ReceiptDocument({ sale, style = "thermal", id = "invoice-print" 
   const showOriginal = sale.showOriginalPrice === true;
   const ink = "#000000";
   const dash = "1px dashed #000000";
-  const invoiceCode = barcodePrintValue(sale.invoiceNumber);
 
   return (
     <div
@@ -56,9 +54,6 @@ export function ReceiptDocument({ sale, style = "thermal", id = "invoice-print" 
           }}
         />
       ) : null}
-      <p style={{ margin: 0, textAlign: "center", fontWeight: 700, fontSize: 14, letterSpacing: "0.04em" }}>
-        {settings.companyName || BRAND.name}
-      </p>
       <p style={{ margin: "2px 0 0", textAlign: "center", fontSize: 10 }}>{BRAND.address}</p>
       <p style={{ margin: "1px 0 0", textAlign: "center", fontSize: 10 }}>{BRAND.phone}</p>
       <div style={{ borderTop: dash, margin: "3mm 0" }} />
@@ -145,17 +140,22 @@ export function ReceiptDocument({ sale, style = "thermal", id = "invoice-print" 
           </>
         ) : null}
       </div>
-      {invoiceCode ? (
-        <div style={{ marginTop: 10, textAlign: "center" }}>
-          <BarcodeMark value={invoiceCode} height={44} width={1.4} />
-          <p style={{ margin: "4px 0 0", fontSize: 10, fontFamily: "ui-monospace, Menlo, monospace" }}>
-            {sale.invoiceNumber}
-          </p>
-        </div>
-      ) : null}
-      <p style={{ marginTop: 10, textAlign: "center", fontSize: 11 }}>
-        {settings.receiptFooter || t("invoice.thanks")}
-      </p>
+      <div style={{ borderTop: dash, margin: "3mm 0 0", paddingTop: 6 }} />
+      <div
+        dir="rtl"
+        style={{
+          textAlign: "right",
+          fontSize: 11,
+          lineHeight: 1.55,
+          marginTop: 2,
+        }}
+      >
+        {RECEIPT_POLICY_UR.map((line) => (
+          <div key={line} style={{ margin: "3px 0" }}>
+            • {line}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
