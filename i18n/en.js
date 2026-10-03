@@ -339,7 +339,7 @@ export const en = {
     barcodeHint: "Type your own barcode, or press Generate. It is saved on the product for POS scanning.",
     preview: "Label preview",
     sizeHint: "Default size: 4×3 cm (40×30 mm). One barcode centered on one card.",
-    printTip: "Printer icon → Print. Scale 100%, Fit OFF. Allow popups. Enable Background graphics if barcode is blank.",
+    printTip: "Click the printer icon on a product — one Print dialog, then done. Scale 100%, Fit OFF.",
     setupTitle: "One-time: make Print = one click (4BARCODE)",
     setupBody:
       "Website cannot hide Windows fully, but after this you only press Print once. Card = 4×3 cm:",
