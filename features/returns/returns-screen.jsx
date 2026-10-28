@@ -50,8 +50,9 @@ export function ReturnsScreen() {
   const { t } = useI18n();
   const salesTick = useDataStore((s) => s.sales);
   const currency = useSettingsStore((s) => s.settings.currency);
-  const initial = rangeFor("today");
-  const [preset, setPreset] = useState("today");
+  // Default to this month — "Today" hid older returns and looked empty.
+  const initial = rangeFor("month");
+  const [preset, setPreset] = useState("month");
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
   const [query, setQuery] = useState("");
@@ -64,9 +65,11 @@ export function ReturnsScreen() {
     const end = from && to && from > to ? from : to;
     const periodLines = reportsService.returnLines({ from: start, to: end });
     const lines = reportsService.returnLines({ from: start, to: end, query, paymentMethod });
+    const allTimeCount = reportsService.returnLines({}).length;
     return {
       lines,
       periodHasReturns: periodLines.length > 0,
+      allTimeCount,
       summary: reportsService.summarizeReturns(periodLines),
     };
   }, [salesTick, from, to, query, paymentMethod]);
@@ -267,7 +270,13 @@ export function ReturnsScreen() {
       ) : (
         <EmptyState
           icon={Undo2}
-          title={report.periodHasReturns ? t("returnsPage.emptyFilter") : t("returnsPage.empty")}
+          title={
+            report.periodHasReturns
+              ? t("returnsPage.emptyFilter")
+              : report.allTimeCount > 0
+                ? t("returnsPage.emptyPeriodHasOlder")
+                : t("returnsPage.empty")
+          }
         />
       )}
 

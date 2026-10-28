@@ -216,19 +216,20 @@ export const salesService = {
     };
     const allReturned = nextItems.every((item) => remainingQty(item) <= 0);
     const status = allReturned ? "returned" : "partially_returned";
+    const nextReturns = [...(current.returns ?? []), ret];
+    // Sync this exact snapshot — do not re-read the store (a cloud snapshot can
+    // overwrite local state mid-return and push a sale with empty `returns`).
+    const nextSale = { ...current, items: nextItems, returns: nextReturns, status };
 
     store.updateSale(saleId, {
       items: nextItems,
-      returns: [...(current.returns ?? []), ret],
+      returns: nextReturns,
       status,
     });
     store.restoreStockForReturn(returnItems);
-    const updated = store.sales.find((item) => item.id === saleId);
-    if (updated) {
-      void upsertCloudDoc(COLLECTIONS.sales, saleId, updated).catch((error) =>
-        console.error("sale sync", error)
-      );
-    }
+    void upsertCloudDoc(COLLECTIONS.sales, saleId, nextSale).catch((error) =>
+      console.error("sale sync", error)
+    );
     pushProducts([...new Set(returnItems.map((item) => item.productId).filter(Boolean))]);
     store.logActivity({
       userId: cashier?.id,

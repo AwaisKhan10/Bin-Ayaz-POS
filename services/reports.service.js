@@ -221,8 +221,10 @@ export const reportsService = {
       if (sale.status === "voided") continue;
       if (paymentMethod !== "all" && sale.paymentMethod !== paymentMethod) continue;
       const salesman = users.find((u) => u.id === sale.salesmanId);
-      for (const entry of sale.returns ?? []) {
-        const day = format(new Date(entry.createdAt), "yyyy-MM-dd");
+      for (const entry of returnEntriesFor(sale)) {
+        const createdAt = coerceDate(entry.createdAt) ?? coerceDate(sale.createdAt);
+        if (!createdAt) continue;
+        const day = format(createdAt, "yyyy-MM-dd");
         if (from && day < from) continue;
         if (to && day > to) continue;
         const cashier = users.find((u) => u.id === entry.cashierId);
@@ -230,7 +232,7 @@ export const reportsService = {
           const row = {
             id: `${entry.id}-${item.productId}`,
             returnId: entry.id,
-            createdAt: entry.createdAt,
+            createdAt: createdAt.toISOString(),
             invoiceNumber: sale.invoiceNumber,
             saleId: sale.id,
             paymentMethod: sale.paymentMethod,
@@ -430,4 +432,50 @@ function endOfDayIso(date) {
   const next = new Date(date);
   next.setHours(23, 59, 59, 999);
   return next.toISOString();
+}
+
+function coerceDate(value) {
+  if (!value) return null;
+  if (typeof value?.toDate === "function") {
+    const next = value.toDate();
+    return Number.isNaN(next.getTime()) ? null : next;
+  }
+  if (typeof value?.seconds === "number") {
+    const next = new Date(value.seconds * 1000);
+    return Number.isNaN(next.getTime()) ? null : next;
+  }
+  const next = new Date(value);
+  return Number.isNaN(next.getTime()) ? null : next;
+}
+
+/** Prefer stored return receipts; if missing but items have returnedQty, infer one row. */
+function returnEntriesFor(sale) {
+  const entries = sale.returns ?? [];
+  if (entries.length) return entries;
+
+  const returnedItems = (sale.items ?? []).filter((item) => (Number(item.returnedQty) || 0) > 0);
+  if (!returnedItems.length) return [];
+
+  return [
+    {
+      id: `synth-${sale.id}`,
+      createdAt: sale.createdAt,
+      cashierId: sale.cashierId,
+      cashierName: sale.cashierName ?? "",
+      reason: "",
+      items: returnedItems.map((item) => {
+        const qty = Number(item.returnedQty) || 0;
+        const unit = Number(item.unitPrice) || 0;
+        const discount = Number(item.discount) || 0;
+        const lineDiscount = qty && item.quantity ? (discount * qty) / (Number(item.quantity) || qty) : discount;
+        return {
+          productId: item.productId,
+          name: item.name,
+          articleNumber: item.articleNumber,
+          quantity: qty,
+          refundAmount: roundMoney(Math.max(0, unit * qty - lineDiscount)),
+        };
+      }),
+    },
+  ];
 }
