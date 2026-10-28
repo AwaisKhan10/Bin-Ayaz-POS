@@ -145,7 +145,7 @@ export function ReceiptDocument({ sale, style = "thermal", id = "invoice-print" 
         dir="rtl"
         style={{
           textAlign: "right",
-          fontSize: 11,
+          fontSize: 15,
           lineHeight: 1.55,
           marginTop: 2,
         }}
