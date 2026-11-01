@@ -26,7 +26,7 @@ export function InvoicePreview({ sale, onPrint }) {
 
   return (
     <div>
-      <p className="no-print mb-2 text-xs text-muted">{t("invoice.thermalPrintTip")}</p>
+      <p className="no-print mb-2 text-xs text-muted">{t("invoice.printReadyTip")}</p>
       <div className="overflow-auto rounded-[10px] border border-border bg-white">
         <ReceiptDocument sale={sale} style="thermal" />
       </div>

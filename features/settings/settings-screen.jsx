@@ -67,6 +67,17 @@ export function SettingsScreen() {
         <Card>
           <CardHeader title={t("settings.pos")} />
           <div className="space-y-3">
+            <Field label={t("settings.receiptPrint")}>
+              <Select
+                defaultValue={settings.defaultReceiptStyle || "thermal"}
+                disabled={locked}
+                onChange={(e) => save({ defaultReceiptStyle: e.target.value })}
+              >
+                <option value="thermal">{t("settings.receiptThermal")}</option>
+                <option value="a4">{t("settings.receiptPos")}</option>
+              </Select>
+              <p className="mt-1 text-xs text-muted">{t("settings.receiptPrintHint")}</p>
+            </Field>
             <Field label={t("settings.footer")}>
               <Textarea defaultValue={settings.receiptFooter} disabled={locked} onBlur={(e) => save({ receiptFooter: e.target.value })} />
             </Field>

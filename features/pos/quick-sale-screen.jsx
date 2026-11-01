@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import { toast } from "sonner";
 import { Printer, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,7 @@ import { findStock, groupedStock, splitLabels, stockRows, totalStock, variantKey
 import { colorImage } from "@/lib/product-media";
 import { normalizeBarcode } from "@/lib/barcode";
 import { useBarcodeBuffer, useScanAutoSubmit } from "@/hooks/use-barcode";
+import { BRAND } from "@/config/brand";
 
 export function QuickSaleScreen() {
   const { t } = useI18n();
@@ -336,8 +338,16 @@ export function QuickSaleScreen() {
   return (
     <div className="grid gap-4 lg:h-[calc(100dvh-6.75rem)] lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)] lg:overflow-hidden">
       <section className="card-surface flex min-h-[420px] flex-col justify-center p-6 sm:p-10">
-        <p className="text-xs uppercase tracking-[0.16em] text-muted">{t("quickSale.title")}</p>
-        <h1 className="mt-2 font-display text-3xl">{t("quickSale.subtitle")}</h1>
+        <div className="flex w-full justify-center">
+          <Image
+            src={BRAND.logoSrc}
+            alt={BRAND.logoAlt}
+            width={480}
+            height={338}
+            priority
+            className="h-auto w-full max-w-[280px] object-contain sm:max-w-[360px]"
+          />
+        </div>
 
         {step === "salesman" ? (
           <form
