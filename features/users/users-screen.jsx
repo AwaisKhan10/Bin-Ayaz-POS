@@ -183,9 +183,16 @@ export function UsersScreen() {
                 return;
               }
             } else {
+              const nextPassword = String(values.password || "");
+              if (nextPassword && nextPassword.length < 6) {
+                toast.error(t("validation.minPassword"));
+                return;
+              }
               const result = await userService.update(editing, values);
               if (!result.ok) {
-                toast.error(t(`auth.${result.error}`) || t("users.saveFailed"));
+                toast.error(
+                  t(`users.${result.error}`) || t(`auth.${result.error}`) || t("users.saveFailed")
+                );
                 return;
               }
             }
@@ -199,29 +206,31 @@ export function UsersScreen() {
           <Field label={t("users.email")} error={form.formState.errors.email ? t(form.formState.errors.email.message) : ""}>
             <Input {...form.register("email")} />
           </Field>
-          {editing === "new" ? (
-            <Field
-              label={t("users.password")}
-              error={form.formState.errors.password ? t(form.formState.errors.password.message) : ""}
-            >
-              <div className="relative">
-                <Input
-                  type={showPassword ? "text" : "password"}
-                  autoComplete="new-password"
-                  className="pe-10"
-                  {...form.register("password")}
-                />
-                <button
-                  type="button"
-                  className="absolute end-3 top-1/2 -translate-y-1/2 text-muted"
-                  onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? t("auth.hidePassword") : t("auth.showPassword")}
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-            </Field>
-          ) : null}
+          <Field
+            label={t("users.password")}
+            error={form.formState.errors.password ? t(form.formState.errors.password.message) : ""}
+          >
+            <div className="relative">
+              <Input
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                className="pe-10"
+                placeholder={editing === "new" ? "" : t("users.passwordEditPlaceholder")}
+                {...form.register("password")}
+              />
+              <button
+                type="button"
+                className="absolute end-3 top-1/2 -translate-y-1/2 text-muted"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? t("auth.hidePassword") : t("auth.showPassword")}
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+            {editing !== "new" ? (
+              <p className="mt-1 text-xs text-muted">{t("users.passwordEditHint")}</p>
+            ) : null}
+          </Field>
           <Field label={t("users.phone")}>
             <Input {...form.register("phone")} />
           </Field>

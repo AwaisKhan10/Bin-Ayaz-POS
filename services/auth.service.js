@@ -216,27 +216,73 @@ export const authService = {
   },
 
   async updateStaff(id, payload) {
+    const actor = useAuthStore.getState().user;
+    if (!actor || actor.role !== "owner") return { ok: false, error: "permission" };
+
+    const current = useDataStore.getState().users.find((u) => u.id === id);
+    if (!current) return { ok: false, error: "invalid" };
+
+    if (current.role === "owner" && payload.role && payload.role !== "owner") {
+      const owners = useDataStore.getState().users.filter((u) => u.role === "owner");
+      if (owners.length <= 1) return { ok: false, error: "lastOwner" };
+    }
+
+    const nextEmail = String(payload.email || "").trim().toLowerCase();
+    const password = String(payload.password || "");
+    const emailChanged = Boolean(nextEmail) && nextEmail !== String(current.email || "").trim().toLowerCase();
+    const passwordSet = password.length > 0;
+
+    if (passwordSet && password.length < 6) return { ok: false, error: "weakPassword" };
+
     try {
+      if (emailChanged || passwordSet) {
+        const token = await getFirebaseAuth().currentUser?.getIdToken(true);
+        if (!token) return { ok: false, error: "unauthorized" };
+        const res = await fetch("/api/admin/update-auth-user", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            uid: id,
+            ...(emailChanged ? { email: nextEmail } : {}),
+            ...(passwordSet ? { password } : {}),
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          return { ok: false, error: data.error || "server" };
+        }
+      }
+
       await patchUserProfile(id, {
         name: payload.name,
-        email: payload.email,
+        email: nextEmail || current.email,
         phone: payload.phone || "",
         role: payload.role,
         status: payload.status,
         code: payload.code || "",
       });
-      const actor = useAuthStore.getState().user;
+
       if (payload.role) {
         useDataStore.getState().logActivity({
-          userId: actor?.id,
+          userId: actor.id,
           action: "permission_changed",
-          description: `${payload.name} updated.`,
+          description: `${payload.name || current.name} updated.`,
         });
       }
-      if (actor?.id === id) {
+      if (passwordSet) {
+        useDataStore.getState().logActivity({
+          userId: actor.id,
+          action: "password_changed",
+          description: `Password updated for ${payload.name || current.name}.`,
+        });
+      }
+      if (actor.id === id) {
         useAuthStore.getState().updateUser({
           name: payload.name,
-          email: payload.email,
+          email: nextEmail || current.email,
           phone: payload.phone || "",
           role: payload.role,
           status: payload.status,

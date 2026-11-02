@@ -76,7 +76,10 @@ export const userService = {
     const current = this.get(id);
     if (!current) return { ok: false, error: "invalid" };
     const next = this.shape({ ...current, ...payload, id });
-    const result = await authService.updateStaff(id, next);
+    const result = await authService.updateStaff(id, {
+      ...next,
+      password: payload.password,
+    });
     if (!result.ok) return result;
     return { ok: true, user: { ...current, ...next } };
   },

@@ -548,6 +548,8 @@ export const en = {
     email: "Email",
     phone: "Phone",
     password: "Password",
+    passwordEditPlaceholder: "Leave blank to keep current password",
+    passwordEditHint: "Owner can set a new password here. Leave empty to keep the old one.",
     role: "Role",
     created: "Created",
     lastActive: "Last active",
@@ -568,7 +570,10 @@ export const en = {
     deleteFailed: "Could not delete user.",
     deleted: "User deleted",
     cannotDeleteSelf: "You cannot delete your own account.",
-    lastOwner: "You cannot delete the last owner.",
+    lastOwner: "You cannot remove or demote the last owner.",
+    admin_not_configured: "Server admin credentials missing. Password/email Auth update needs FIREBASE_SERVICE_ACCOUNT_JSON.",
+    unauthorized: "Please sign in again as owner.",
+    server: "Could not update login credentials.",
   },
   activity: {
     title: "Activity history",
@@ -595,6 +600,7 @@ export const en = {
     user_created: "User created",
     user_deleted: "User deleted",
     permission_changed: "Permission changed",
+    password_changed: "Password changed",
   },
   settings: {
     title: "Settings",

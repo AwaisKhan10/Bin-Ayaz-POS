@@ -548,6 +548,8 @@ export const ur = {
     email: "ای میل",
     phone: "فون",
     password: "پاس ورڈ",
+    passwordEditPlaceholder: "پرانا پاس ورڈ رکھنے کے لیے خالی چھوڑیں",
+    passwordEditHint: "اونر یہاں نیا پاس ورڈ سیٹ کر سکتا ہے۔ خالی چھوڑیں تو پرانا ہی رہے گا۔",
     role: "رول",
     created: "بنایا گیا",
     lastActive: "آخری سرگرمی",
@@ -568,7 +570,10 @@ export const ur = {
     deleteFailed: "یوزر حذف نہیں ہو سکا۔",
     deleted: "یوزر حذف ہو گیا",
     cannotDeleteSelf: "آپ اپنا اکاؤنٹ خود حذف نہیں کر سکتے۔",
-    lastOwner: "آخری اونر کو حذف نہیں کر سکتے۔",
+    lastOwner: "آخری اونر کو حذف یا رول تبدیل نہیں کر سکتے۔",
+    admin_not_configured: "سرور admin credentials نہیں ہیں۔ پاس ورڈ/ای میل کے لیے FIREBASE_SERVICE_ACCOUNT_JSON چاہیے۔",
+    unauthorized: "براہ کرم اونر کے طور پر دوبارہ سائن ان کریں۔",
+    server: "لاگ ان تفصیلات اپ ڈیٹ نہیں ہو سکیں۔",
   },
   activity: {
     title: "سرگرمی کی تاریخ",
@@ -595,6 +600,7 @@ export const ur = {
     user_created: "یوزر بنایا",
     user_deleted: "یوزر حذف",
     permission_changed: "اجازت تبدیل",
+    password_changed: "پاس ورڈ تبدیل",
   },
   settings: {
     title: "سیٹنگز",
