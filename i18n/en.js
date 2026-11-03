@@ -640,6 +640,7 @@ export const en = {
       "Firebase Console → Project settings → Service accounts → Generate new private key. Paste the full JSON here, then Save. This stays on this browser only.",
     adminKeyLabel: "Service account JSON",
     adminKeyReady: "Key saved on this device — password edits will work.",
+    adminKeyLocked: "••••••••  Saved (locked). Use Edit only if you need to replace it.",
     adminKeyMissing: "No key on this device yet — password edits will fail until you paste it.",
     adminKeySaved: "Admin key saved on this device.",
     adminKeyCleared: "Admin key cleared.",

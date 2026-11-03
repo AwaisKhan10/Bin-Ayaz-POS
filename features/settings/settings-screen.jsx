@@ -29,11 +29,14 @@ export function SettingsScreen() {
   const locked = !canManageSettings(role);
   const [adminKey, setAdminKey] = useState("");
   const [adminConfigured, setAdminConfigured] = useState(false);
+  const [adminKeyEditing, setAdminKeyEditing] = useState(false);
 
   useEffect(() => {
     const raw = readAdminCredentials();
-    setAdminConfigured(Boolean(raw));
-    setAdminKey(raw);
+    const hasKey = Boolean(raw);
+    setAdminConfigured(hasKey);
+    setAdminKey("");
+    setAdminKeyEditing(!hasKey);
   }, []);
 
   const save = (patch) => {
@@ -53,7 +56,10 @@ export function SettingsScreen() {
       toast.error(t("settings.adminKeyInvalid"));
       return;
     }
-    setAdminConfigured(Boolean(String(adminKey || "").trim()));
+    const hasKey = Boolean(String(adminKey || "").trim());
+    setAdminConfigured(hasKey);
+    setAdminKey("");
+    setAdminKeyEditing(!hasKey);
     toast.success(t("settings.adminKeySaved"));
   };
 
@@ -168,38 +174,79 @@ export function SettingsScreen() {
         <Card className="xl:col-span-2">
           <CardHeader title={t("settings.adminKeyTitle")} subtitle={t("settings.adminKeySubtitle")} />
           <div className="space-y-3">
-            <p className="text-sm text-secondary">{t("settings.adminKeyHint")}</p>
-            <p className="text-xs text-secondary">
-              {adminConfigured ? t("settings.adminKeyReady") : t("settings.adminKeyMissing")}
-            </p>
-            <Field label={t("settings.adminKeyLabel")}>
-              <Textarea
-                rows={6}
-                disabled={locked}
-                value={adminKey}
-                onChange={(e) => setAdminKey(e.target.value)}
-                placeholder='{"type":"service_account","project_id":"bin-ayaz",...}'
-                className="font-mono text-xs"
-              />
-            </Field>
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={locked}
-                onClick={() => {
-                  setAdminKey("");
-                  writeAdminCredentials("");
-                  setAdminConfigured(false);
-                  toast.success(t("settings.adminKeyCleared"));
-                }}
-              >
-                {t("common.reset")}
-              </Button>
-              <Button type="button" disabled={locked} onClick={saveAdminKey}>
-                {t("common.save")}
-              </Button>
-            </div>
+            {adminConfigured && !adminKeyEditing ? (
+              <>
+                <p className="text-sm text-secondary">{t("settings.adminKeyReady")}</p>
+                <div
+                  className="pointer-events-none select-none rounded-md border border-border bg-surface-2 px-3 py-2.5 text-sm text-secondary"
+                  aria-hidden="true"
+                >
+                  {t("settings.adminKeyLocked")}
+                </div>
+                <div className="flex justify-end">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={locked}
+                    onClick={() => {
+                      setAdminKey("");
+                      setAdminKeyEditing(true);
+                    }}
+                  >
+                    {t("common.edit")}
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-secondary">{t("settings.adminKeyHint")}</p>
+                {!adminConfigured ? (
+                  <p className="text-xs text-secondary">{t("settings.adminKeyMissing")}</p>
+                ) : null}
+                <Field label={t("settings.adminKeyLabel")}>
+                  <Textarea
+                    rows={6}
+                    disabled={locked}
+                    value={adminKey}
+                    onChange={(e) => setAdminKey(e.target.value)}
+                    placeholder='{"type":"service_account","project_id":"bin-ayaz",...}'
+                    className="font-mono text-xs"
+                  />
+                </Field>
+                <div className="flex justify-end gap-2">
+                  {adminConfigured ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={locked}
+                      onClick={() => {
+                        setAdminKey("");
+                        setAdminKeyEditing(false);
+                      }}
+                    >
+                      {t("common.cancel")}
+                    </Button>
+                  ) : null}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={locked}
+                    onClick={() => {
+                      setAdminKey("");
+                      writeAdminCredentials("");
+                      setAdminConfigured(false);
+                      setAdminKeyEditing(true);
+                      toast.success(t("settings.adminKeyCleared"));
+                    }}
+                  >
+                    {t("common.reset")}
+                  </Button>
+                  <Button type="button" disabled={locked} onClick={saveAdminKey}>
+                    {t("common.save")}
+                  </Button>
+                </div>
+              </>
+            )}
           </div>
         </Card>
         <Card className="xl:col-span-2">
