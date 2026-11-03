@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import Image from "next/image";
 import { useTheme } from "next-themes";
@@ -16,6 +17,7 @@ import { useUiStore } from "@/store/ui.store";
 import { useSettingsStore } from "@/store/settings.store";
 import { useAuthStore } from "@/store/auth.store";
 import { canManageSettings } from "@/lib/permissions";
+import { readAdminCredentials, writeAdminCredentials } from "@/lib/admin-credentials";
 
 export function SettingsScreen() {
   const { t, locale } = useI18n();
@@ -25,6 +27,14 @@ export function SettingsScreen() {
   const setLocale = useUiStore((s) => s.setLocale);
   const role = useAuthStore((s) => s.user?.role);
   const locked = !canManageSettings(role);
+  const [adminKey, setAdminKey] = useState("");
+  const [adminConfigured, setAdminConfigured] = useState(false);
+
+  useEffect(() => {
+    const raw = readAdminCredentials();
+    setAdminConfigured(Boolean(raw));
+    setAdminKey(raw);
+  }, []);
 
   const save = (patch) => {
     update(patch);
@@ -35,6 +45,16 @@ export function SettingsScreen() {
       );
     });
     toast.success(t("settings.saved"));
+  };
+
+  const saveAdminKey = () => {
+    const ok = writeAdminCredentials(adminKey);
+    if (!ok) {
+      toast.error(t("settings.adminKeyInvalid"));
+      return;
+    }
+    setAdminConfigured(Boolean(String(adminKey || "").trim()));
+    toast.success(t("settings.adminKeySaved"));
   };
 
   return (
@@ -141,6 +161,43 @@ export function SettingsScreen() {
                 }}
               >
                 اردو
+              </Button>
+            </div>
+          </div>
+        </Card>
+        <Card className="xl:col-span-2">
+          <CardHeader title={t("settings.adminKeyTitle")} subtitle={t("settings.adminKeySubtitle")} />
+          <div className="space-y-3">
+            <p className="text-sm text-secondary">{t("settings.adminKeyHint")}</p>
+            <p className="text-xs text-secondary">
+              {adminConfigured ? t("settings.adminKeyReady") : t("settings.adminKeyMissing")}
+            </p>
+            <Field label={t("settings.adminKeyLabel")}>
+              <Textarea
+                rows={6}
+                disabled={locked}
+                value={adminKey}
+                onChange={(e) => setAdminKey(e.target.value)}
+                placeholder='{"type":"service_account","project_id":"bin-ayaz",...}'
+                className="font-mono text-xs"
+              />
+            </Field>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={locked}
+                onClick={() => {
+                  setAdminKey("");
+                  writeAdminCredentials("");
+                  setAdminConfigured(false);
+                  toast.success(t("settings.adminKeyCleared"));
+                }}
+              >
+                {t("common.reset")}
+              </Button>
+              <Button type="button" disabled={locked} onClick={saveAdminKey}>
+                {t("common.save")}
               </Button>
             </div>
           </div>

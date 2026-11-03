@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { firebaseConfig } from "@/lib/firebase/config";
-import { getAdminAuth, getAdminDb } from "@/lib/firebase/admin";
+import { getAdminAuth, getAdminAuthFromServiceAccount, getAdminDb } from "@/lib/firebase/admin";
 
 async function lookupToken(idToken) {
   const res = await fetch(
@@ -59,7 +59,8 @@ export async function POST(request) {
       return NextResponse.json({ ok: false, error: "cannotDeleteSelf" }, { status: 400 });
     }
 
-    const adminAuth = getAdminAuth();
+    const adminAuth =
+      getAdminAuth() || getAdminAuthFromServiceAccount(body?.serviceAccount);
     if (!adminAuth) {
       // Firestore profile is already deleted by the client; Auth cleanup needs admin creds.
       return NextResponse.json({ ok: true, authDeleted: false, reason: "admin_not_configured" });

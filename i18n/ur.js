@@ -571,7 +571,8 @@ export const ur = {
     deleted: "یوزر حذف ہو گیا",
     cannotDeleteSelf: "آپ اپنا اکاؤنٹ خود حذف نہیں کر سکتے۔",
     lastOwner: "آخری اونر کو حذف یا رول تبدیل نہیں کر سکتے۔",
-    admin_not_configured: "سرور admin credentials نہیں ہیں۔ پاس ورڈ/ای میل کے لیے FIREBASE_SERVICE_ACCOUNT_JSON چاہیے۔",
+    admin_not_configured:
+      "پاس ورڈ/ای میل اپ ڈیٹ کی نہیں ملی۔ اونر: Settings میں Firebase service account JSON ایک بار پیسٹ کریں، پھر دوبارہ کوشش کریں۔",
     unauthorized: "براہ کرم اونر کے طور پر دوبارہ سائن ان کریں۔",
     server: "لاگ ان تفصیلات اپ ڈیٹ نہیں ہو سکیں۔",
   },
@@ -633,6 +634,16 @@ export const ur = {
     urdu: "اردو",
     cashierDiscount: "کیشیئر زیادہ سے زیادہ ڈسکاؤنٹ ٪",
     managerDiscount: "مینیجر زیادہ سے زیادہ ڈسکاؤنٹ ٪",
+    adminKeyTitle: "پاس ورڈ / ای میل اپ ڈیٹ کی",
+    adminKeySubtitle: "ایک بار لگائیں تاکہ اونر سٹاف کا لاگ ان پاس ورڈ اور ای میل بدل سکے۔",
+    adminKeyHint:
+      "Firebase Console → Project settings → Service accounts → Generate new private key۔ پورا JSON یہاں پیسٹ کریں، پھر Save۔ یہ صرف اسی براؤزر میں محفوظ ہوگا۔",
+    adminKeyLabel: "Service account JSON",
+    adminKeyReady: "اس ڈیوائس پر کی محفوظ ہے — پاس ورڈ ایڈٹ چلے گا۔",
+    adminKeyMissing: "ابھی کی نہیں — پیسٹ کرنے تک پاس ورڈ ایڈٹ فیل ہوگی۔",
+    adminKeySaved: "Admin کی اس ڈیوائس پر محفوظ ہو گئی۔",
+    adminKeyCleared: "Admin کی ہٹا دی گئی۔",
+    adminKeyInvalid: "غلط JSON۔ Firebase service account کی پوری فائل پیسٹ کریں۔",
   },
   profile: {
     title: "پروفائل",

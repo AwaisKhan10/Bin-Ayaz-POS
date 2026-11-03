@@ -571,7 +571,8 @@ export const en = {
     deleted: "User deleted",
     cannotDeleteSelf: "You cannot delete your own account.",
     lastOwner: "You cannot remove or demote the last owner.",
-    admin_not_configured: "Server admin credentials missing. Password/email Auth update needs FIREBASE_SERVICE_ACCOUNT_JSON.",
+    admin_not_configured:
+      "Password/email update key missing. Owner: Settings → paste Firebase service account JSON once, then try again.",
     unauthorized: "Please sign in again as owner.",
     server: "Could not update login credentials.",
   },
@@ -633,6 +634,16 @@ export const en = {
     urdu: "اردو",
     cashierDiscount: "Cashier max discount %",
     managerDiscount: "Manager max discount %",
+    adminKeyTitle: "Password / email update key",
+    adminKeySubtitle: "Needed once so owner can change staff login password and email.",
+    adminKeyHint:
+      "Firebase Console → Project settings → Service accounts → Generate new private key. Paste the full JSON here, then Save. This stays on this browser only.",
+    adminKeyLabel: "Service account JSON",
+    adminKeyReady: "Key saved on this device — password edits will work.",
+    adminKeyMissing: "No key on this device yet — password edits will fail until you paste it.",
+    adminKeySaved: "Admin key saved on this device.",
+    adminKeyCleared: "Admin key cleared.",
+    adminKeyInvalid: "Invalid JSON. Paste the full Firebase service account file.",
   },
   profile: {
     title: "Profile",

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { firebaseConfig } from "@/lib/firebase/config";
-import { getAdminAuth, getAdminDb } from "@/lib/firebase/admin";
+import { getAdminAuth, getAdminAuthFromServiceAccount, getAdminDb } from "@/lib/firebase/admin";
 
 async function lookupToken(idToken) {
   const res = await fetch(
@@ -63,7 +63,8 @@ export async function POST(request) {
       return NextResponse.json({ ok: false, error: "permission" }, { status: 403 });
     }
 
-    const adminAuth = getAdminAuth();
+    const adminAuth =
+      getAdminAuth() || getAdminAuthFromServiceAccount(body?.serviceAccount);
     if (!adminAuth) {
       return NextResponse.json({ ok: false, error: "admin_not_configured" }, { status: 503 });
     }

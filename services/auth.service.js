@@ -238,6 +238,10 @@ export const authService = {
       if (emailChanged || passwordSet) {
         const token = await getFirebaseAuth().currentUser?.getIdToken(true);
         if (!token) return { ok: false, error: "unauthorized" };
+        const { parseAdminCredentials, readAdminCredentials } = await import(
+          "@/lib/admin-credentials"
+        );
+        const serviceAccount = parseAdminCredentials(readAdminCredentials());
         const res = await fetch("/api/admin/update-auth-user", {
           method: "POST",
           headers: {
@@ -248,6 +252,7 @@ export const authService = {
             uid: id,
             ...(emailChanged ? { email: nextEmail } : {}),
             ...(passwordSet ? { password } : {}),
+            ...(serviceAccount ? { serviceAccount } : {}),
           }),
         });
         const data = await res.json().catch(() => ({}));
@@ -317,13 +322,20 @@ export const authService = {
       try {
         const token = await getFirebaseAuth().currentUser?.getIdToken(true);
         if (token) {
+          const { parseAdminCredentials, readAdminCredentials } = await import(
+            "@/lib/admin-credentials"
+          );
+          const serviceAccount = parseAdminCredentials(readAdminCredentials());
           await fetch("/api/admin/delete-auth-user", {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
               Authorization: `Bearer ${token}`,
             },
-            body: JSON.stringify({ uid: id }),
+            body: JSON.stringify({
+              uid: id,
+              ...(serviceAccount ? { serviceAccount } : {}),
+            }),
           });
         }
       } catch (error) {
