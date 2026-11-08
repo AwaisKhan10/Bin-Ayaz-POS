@@ -179,6 +179,33 @@ export const salesService = {
     return sale ? store.enrichSale(sale) : null;
   },
 
+  /** Resolve a scanned invoice barcode / typed invoice number to one sale. */
+  findByInvoice(code) {
+    const raw = String(code || "").trim();
+    if (!raw) return null;
+    const q = raw.toLowerCase();
+    const store = useDataStore.getState();
+    const sales = store.sales.map((s) => store.enrichSale(s));
+
+    const exact = sales.find((s) => String(s.invoiceNumber || "").toLowerCase() === q);
+    if (exact) return exact;
+
+    const hits = sales.filter((s) => saleMatchesQuery(s, raw));
+    if (!hits.length) return null;
+    if (hits.length === 1) return hits[0];
+
+    // Prefer full invoice ending with scanned digits (e.g. scan 00042 → BA-00042).
+    const digits = q.replace(/\D/g, "");
+    if (digits) {
+      const bySeq = hits.find((s) => {
+        const seq = String(s.invoiceNumber || "").split("-").pop() || "";
+        return seq === digits || seq.replace(/^0+/, "") === digits.replace(/^0+/, "");
+      });
+      if (bySeq) return bySeq;
+    }
+    return hits.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0];
+  },
+
   async complete({ items, orderDiscount, paymentMethod, cashReceived, salesmanId, taxPercent, showOriginalPrice, billTotal }) {
     const settings = useSettingsStore.getState().settings;
     const cashier = useAuthStore.getState().user;
