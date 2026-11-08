@@ -260,7 +260,7 @@ export const en = {
     name: "Product name",
     article: "Article number",
     articleHint:
-      "Type the article prefix (your shop code) and press Enter. Existing articles load colours/sizes/stock. New ones build SKU as ARTICLE-01-M from colour + size.",
+      "Type the article prefix (e.g. BA12) and press Enter. Each colour × size saves as its own product with its own barcode (BA12-02-S) — scan picks that exact item.",
     articleExists: "This article is already in the catalogue. Save updates this same article.",
     barcode: "Barcode",
     category: "Category",

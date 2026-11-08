@@ -260,7 +260,7 @@ export function PosScreen() {
                   e.preventDefault();
                   // Use live DOM value — USB scanners type faster than React state updates.
                   const live = String(e.currentTarget.value || "").trim();
-                  addByQuery(live || results[0]?.articleNumber);
+                  addByQuery(live || results[0]?.barcode || results[0]?.articleNumber);
                 }
                 if (e.key === "Escape") setQuery("");
               }}
@@ -310,7 +310,7 @@ export function PosScreen() {
               <article
                 key={p.id}
                 className="card-surface cursor-pointer overflow-hidden p-0 text-start hover:border-brand"
-                onClick={() => addByQuery(p.articleNumber)}
+                onClick={() => addByQuery(p.barcode || p.articleNumber)}
               >
                 <ProductThumb product={p} className="aspect-[4/5] max-h-52 w-full" sizes="280px" />
                 <div className="p-3">
@@ -344,7 +344,7 @@ export function PosScreen() {
                     )}
                     onClick={(event) => {
                       event.stopPropagation();
-                      addByQuery(p.articleNumber);
+                      addByQuery(p.barcode || p.articleNumber);
                     }}
                   >
                     {addedId === p.id ? (

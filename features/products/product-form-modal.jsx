@@ -18,8 +18,9 @@ import { productService } from "@/services/product.service";
 import { productSchema } from "@/schemas/forms";
 import { canViewCostPrice } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
-import { editableMatrix, totalStock } from "@/lib/variants";
+import { totalStock } from "@/lib/variants";
 import { COLOR_CODE_PRESETS, colorCodeFor, enrichVariantMatrix } from "@/lib/variant-codes";
+import { articleBaseOf } from "@/lib/article-family";
 
 const COLOR_PRESETS = Object.keys(COLOR_CODE_PRESETS).filter((name) => name !== "Gray" && name !== "Coffe");
 const SIZE_PRESETS = [
@@ -242,27 +243,39 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
     setCells(enrichVariantMatrix(article, nextColors, nextSizes, previous));
   };
 
-  const fillFromProduct = (current) => {
-    if (!current) return;
-    form.reset(current);
-    const nextColors = splitList(current.color, current.colors);
-    const nextSizes = splitList(current.size, current.sizes);
-    setColors(nextColors);
-    setSizes(nextSizes);
-    setCells(editableMatrix(current, nextColors, nextSizes));
-    setUnsplitHint(
-      !(Array.isArray(current.variants) && current.variants.length) &&
-        nextColors.length * nextSizes.length > 1 &&
-        Number(current.stock) > 0
-    );
-    const uploaded = [...(current.images ?? [])];
-    if (current.image && !uploaded.includes(current.image)) uploaded.unshift(current.image);
+  const fillFromFamily = (base, template, matrix) => {
+    if (!template) return;
+    form.reset({
+      ...empty,
+      ...template,
+      articleNumber: base,
+      barcode: "",
+      color: matrix.colors[0] || template.color || "Black",
+      size: matrix.sizes[0] || template.size || "M",
+      stock: totalStock(matrix.cells),
+    });
+    setColors(matrix.colors);
+    setSizes(matrix.sizes);
+    setCells(matrix.cells);
+    setUnsplitHint(false);
+    const uploaded = [...(template.images ?? [])];
+    if (template.image && !uploaded.includes(template.image)) uploaded.unshift(template.image);
     setImages(uploaded.filter((src) => src && !String(src).startsWith("/products/")));
-    setColorImages(
-      (Array.isArray(current.colorImages) ? current.colorImages : [])
-        .map((row) => ({ color: String(row.color || "").trim(), image: row.image || "" }))
-        .filter((row) => row.color && row.image)
-    );
+    const photos = [
+      ...(Array.isArray(matrix.colorImages) ? matrix.colorImages : []),
+      ...(Array.isArray(template.colorImages) ? template.colorImages : []),
+    ]
+      .map((row) => ({ color: String(row.color || "").trim(), image: row.image || "" }))
+      .filter((row) => row.color && row.image);
+    const dedup = [];
+    const seen = new Set();
+    for (const row of photos) {
+      const key = row.color.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      dedup.push(row);
+    }
+    setColorImages(dedup);
     setColorError("");
     setSizeError("");
   };
@@ -274,8 +287,8 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
       setExistingId(null);
       return;
     }
-    const found = productService.findByArticle(query);
-    if (!found) {
+    const family = productService.familyFormState(query);
+    if (!family?.members?.length) {
       if (existingId) {
         form.reset({ ...empty, articleNumber: query });
         setColors([]);
@@ -290,9 +303,8 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
       setExistingId(null);
       return;
     }
-    setExistingId(found.id);
-    fillFromProduct(found);
-    form.setValue("articleNumber", found.articleNumber);
+    setExistingId(family.members[0].id);
+    fillFromFamily(family.base, family.template || family.members[0], family);
   };
 
   useEffect(() => {
@@ -316,7 +328,23 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
       form.reset(empty);
       return;
     }
-    fillFromProduct(current);
+    const base = articleBaseOf(current);
+    const family = productService.familyFormState(current) || productService.familyFormState(base);
+    if (family?.members?.length) {
+      fillFromFamily(family.base || base, family.template || current, family);
+    } else {
+      fillFromFamily(base, current, {
+        colors: splitList(current.color, current.colors),
+        sizes: splitList(current.size, current.sizes),
+        cells: enrichVariantMatrix(
+          base,
+          splitList(current.color, current.colors),
+          splitList(current.size, current.sizes),
+          current.variants || []
+        ),
+        colorImages: current.colorImages || [],
+      });
+    }
   }, [editing, form]);
 
   useEffect(() => {
@@ -348,40 +376,31 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
       setSizeError(t("products.needSize"));
       return;
     }
+    const base = String(values.articleNumber || "")
+      .trim()
+      .toUpperCase()
+      .replace(/\s+/g, "");
     const targetId = editing === "new" ? existingId : editing;
-    const taken = products.some(
-      (p) =>
-        p.articleNumber.toLowerCase() === values.articleNumber.toLowerCase() &&
-        p.id !== targetId
-    );
-    if (taken) {
-      toast.error(t("validation.articleTaken"));
-      return;
-    }
     const photos = colors
       .map((color) => ({
         color,
         image: colorImages.find((row) => row.color.toLowerCase() === color.toLowerCase())?.image || "",
       }))
       .filter((row) => row.image);
-    const variants = enrichVariantMatrix(values.articleNumber, colors, sizes, cells);
     const payload = {
       ...values,
-      barcode: variants[0]?.barcode || values.barcode || "",
-      color: colors.join(", "),
-      size: sizes.join(", "),
+      articleNumber: base,
       colors,
       sizes,
-      variants,
-      stock: totalStock(variants),
+      variants: cells,
       colorImages: photos,
       images: photos.length ? photos.map((row) => row.image) : images,
       image: photos[0]?.image ?? images[0] ?? null,
     };
-    const saved = targetId ? productService.update(targetId, payload) : productService.create(payload);
+    const savedList = productService.saveFamily(payload, { editingId: targetId });
     toast.success(targetId ? t("products.updated") : t("products.created"));
     onClose?.();
-    onSaved?.(saved);
+    onSaved?.(savedList?.[0] || null);
   };
 
   const productId = editing === "new" ? existingId : editing;

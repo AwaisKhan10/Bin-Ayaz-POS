@@ -2,56 +2,52 @@
 
 import {
   COLLECTIONS,
+  deleteCloudDoc,
   listCloudCollection,
   subscribeCloudCollection,
   subscribeCloudDoc,
   upsertCloudBatch,
   upsertCloudDoc,
 } from "@/lib/firebase/cloud";
-import { enrichVariantMatrix } from "@/lib/variant-codes";
+import { explodeLegacyVariantProducts } from "@/lib/article-family";
 import { useDataStore } from "@/store/data.store";
 import { useSettingsStore } from "@/store/settings.store";
 import { useSyncStore } from "@/store/sync.store";
 
-const repairedBarcodeIds = new Set();
+const explodedOnce = new Set();
 
-/** One-time migrate legacy numeric variant barcodes → SKU so scan matches print. */
-function repairProductVariantBarcodes(rows) {
-  const next = [];
-  const dirty = [];
-  for (const product of rows || []) {
-    const colors = Array.isArray(product.colors) ? product.colors : [];
-    const sizes = Array.isArray(product.sizes) ? product.sizes : [];
+/**
+ * Only explode new BA* article parents (e.g. BA12) into one product per barcode.
+ * Older catalogue parents stay as-is unless re-saved from the product form.
+ */
+function migrateExplodedProducts(rows) {
+  const baParents = (rows || []).filter((product) => {
     const variants = Array.isArray(product.variants) ? product.variants : [];
-    if (!colors.length || !sizes.length || !variants.length) {
-      next.push(product);
-      continue;
+    if (variants.length <= 1) return false;
+    return /^BA\d+$/i.test(String(product.articleNumber || "").trim());
+  });
+  if (!baParents.length) return rows;
+
+  const { dirty, deleteIds } = explodeLegacyVariantProducts(baParents);
+  const key = deleteIds.slice().sort().join(",") || `ba${dirty.length}`;
+  if ((dirty.length || deleteIds.length) && !explodedOnce.has(key)) {
+    explodedOnce.add(key);
+    if (dirty.length) {
+      void upsertCloudBatch(COLLECTIONS.products, dirty).catch((error) =>
+        console.error("explode BA variants", error)
+      );
     }
-    const needs =
-      variants.some((row) => /^\d+$/.test(String(row.barcode || "").trim())) ||
-      variants.some((row) => !String(row.sku || "").trim());
-    if (!needs) {
-      next.push(product);
-      continue;
-    }
-    const fixed = enrichVariantMatrix(product.articleNumber, colors, sizes, variants);
-    const repaired = {
-      ...product,
-      variants: fixed,
-      barcode: fixed[0]?.barcode || product.barcode,
-    };
-    next.push(repaired);
-    if (!repairedBarcodeIds.has(product.id)) {
-      repairedBarcodeIds.add(product.id);
-      dirty.push(repaired);
+    for (const id of deleteIds) {
+      void deleteCloudDoc(COLLECTIONS.products, id).catch((error) =>
+        console.error("delete BA parent", error)
+      );
     }
   }
-  if (dirty.length) {
-    void upsertCloudBatch(COLLECTIONS.products, dirty).catch((error) =>
-      console.error("variant barcode repair", error)
-    );
-  }
-  return next;
+
+  const remove = new Set(deleteIds);
+  const kept = (rows || []).filter((p) => !remove.has(p.id));
+  const extras = dirty.filter((p) => !kept.some((k) => k.id === p.id));
+  return [...kept, ...extras];
 }
 
 const DEFAULT_CATEGORIES = [
@@ -125,7 +121,7 @@ export const cloudSyncService = {
     unsubscribers.push(
       subscribeCloudCollection(
         COLLECTIONS.products,
-        (rows) => useDataStore.getState().setProducts(repairProductVariantBarcodes(rows)),
+        (rows) => useDataStore.getState().setProducts(migrateExplodedProducts(rows)),
         (error) => console.error("products sync", error)
       )
     );

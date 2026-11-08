@@ -4,7 +4,13 @@ import { useCartStore } from "@/store/cart.store";
 import { useDataStore } from "@/store/data.store";
 import { stockStatus } from "@/mock/products";
 import { COLLECTIONS, deleteCloudDoc, upsertCloudDoc } from "@/lib/firebase/cloud";
-import { enrichVariantMatrix } from "@/lib/variant-codes";
+import {
+  articleBaseOf,
+  buildFamilyProducts,
+  familyMatrixFromMembers,
+  familyMembers,
+} from "@/lib/article-family";
+import { normalizeBarcode } from "@/lib/barcode";
 
 function pushProduct(product) {
   useDataStore.getState().upsertProduct(product);
@@ -14,35 +20,31 @@ function pushProduct(product) {
   return product;
 }
 
-function shapeProduct(payload) {
+function shapeFlatProduct(payload) {
   const articleNumber = String(payload.articleNumber || "").trim();
-  const colors = Array.isArray(payload.colors) ? payload.colors : [];
-  const sizes = Array.isArray(payload.sizes) ? payload.sizes : [];
-  if (!colors.length || !sizes.length) {
-    return {
-      ...payload,
-      articleNumber,
-      barcode: String(payload.barcode || "").trim(),
-    };
-  }
-  // Always migrate legacy numeric barcodes → SKU barcodes so printed labels scan back exactly.
-  const variants = enrichVariantMatrix(
-    articleNumber,
-    colors,
-    sizes,
-    Array.isArray(payload.variants) ? payload.variants : [],
-    { forceSkuBarcode: false }
-  );
+  const color = String(payload.color || "").split(",")[0].trim();
+  const size = String(payload.size || "").split(",")[0].trim();
+  const articleBase = String(payload.articleBase || articleBaseOf(payload) || "").trim();
+  const barcode = String(payload.barcode || articleNumber || "").trim();
+  const variant = {
+    color,
+    size,
+    colorCode: payload.colorCode || "",
+    sku: articleNumber || barcode,
+    barcode,
+    stock: Math.max(0, Number(payload.stock) || 0),
+  };
   return {
     ...payload,
+    articleBase: articleBase || articleNumber,
     articleNumber,
-    variants,
-    barcode: variants[0]?.barcode || String(payload.barcode || "").trim(),
-    colors,
-    sizes,
-    color: colors.join(", "),
-    size: sizes.join(", "),
-    stock: variants.reduce((sum, row) => sum + (Number(row.stock) || 0), 0),
+    barcode,
+    color,
+    size,
+    colors: color ? [color] : [],
+    sizes: size ? [size] : [],
+    variants: color && size ? [variant] : [],
+    stock: variant.stock,
   };
 }
 
@@ -54,7 +56,17 @@ export const productService = {
     if (query) {
       const q = query.toLowerCase();
       items = items.filter((p) =>
-        [p.name, p.articleNumber, p.barcode, p.color, p.size, p.brand, ...(p.colors ?? []), ...(p.sizes ?? [])]
+        [
+          p.name,
+          p.articleNumber,
+          p.articleBase,
+          p.barcode,
+          p.color,
+          p.size,
+          p.brand,
+          ...(p.colors ?? []),
+          ...(p.sizes ?? []),
+        ]
           .join(" ")
           .toLowerCase()
           .includes(q)
@@ -71,7 +83,19 @@ export const productService = {
     return useDataStore.getState().getProductByArticle(query);
   },
 
-  /** Prefer exact variant barcode/sku match (color + size). */
+  listFamily(base) {
+    return familyMembers(useDataStore.getState().products, base);
+  },
+
+  familyFormState(baseOrProduct) {
+    const products = useDataStore.getState().products;
+    const members = familyMembers(products, baseOrProduct);
+    if (!members.length) return null;
+    const base = articleBaseOf(typeof baseOrProduct === "string" ? { articleNumber: baseOrProduct } : members[0]);
+    return { base, members, ...familyMatrixFromMembers(members, base) };
+  },
+
+  /** Prefer exact product / variant barcode match. */
   findByScan(query) {
     return useDataStore.getState().findScanMatch(query);
   },
@@ -105,8 +129,87 @@ export const productService = {
     return category;
   },
 
+  /**
+   * Save article family: every colour×size becomes its own product row
+   * (unique barcode / articleNumber), like the old catalogue.
+   */
+  saveFamily(payload, { editingId = null } = {}) {
+    const products = useDataStore.getState().products;
+    const base = String(payload.articleNumber || "").trim().toUpperCase().replace(/\s+/g, "");
+    if (!base) return [];
+
+    let previous = familyMembers(products, base);
+    if (editingId) {
+      const current = this.get(editingId);
+      if (current) {
+        const fromEdit = familyMembers(products, current);
+        const map = new Map(previous.map((p) => [p.id, p]));
+        for (const item of fromEdit) map.set(item.id, item);
+        previous = [...map.values()];
+      }
+    }
+
+    const rows = buildFamilyProducts(
+      {
+        ...payload,
+        articleNumber: base,
+        colors: payload.colors,
+        sizes: payload.sizes,
+      },
+      previous
+    );
+
+    const keepIds = new Set();
+    const saved = [];
+    const now = new Date().toISOString();
+    const user = useAuthStore.getState().user;
+
+    for (const row of rows) {
+      const id = row.id || uniqueId("prd");
+      keepIds.add(id);
+      const product = shapeFlatProduct({
+        ...row,
+        id,
+        updatedAt: now,
+      });
+      pushProduct(product);
+      saved.push(product);
+    }
+
+    // Remove colour×size rows that were dropped from the form (and legacy multi parents).
+    for (const member of previous) {
+      if (keepIds.has(member.id)) continue;
+      const isLegacyParent = Array.isArray(member.variants) && member.variants.length > 1;
+      const sameBase = normalizeBarcode(articleBaseOf(member)) === normalizeBarcode(base);
+      if (!sameBase && !isLegacyParent) continue;
+      useDataStore.getState().removeProduct(member.id);
+      void deleteCloudDoc(COLLECTIONS.products, member.id).catch((error) =>
+        console.error("product family cleanup", error)
+      );
+    }
+
+    useDataStore.getState().logActivity({
+      userId: user?.id,
+      action: editingId ? "product_edited" : "product_created",
+      description: `Saved article ${base} as ${saved.length} barcode product(s).`,
+    });
+
+    return saved;
+  },
+
   create(payload) {
-    const shaped = shapeProduct(payload);
+    // Back-compat: single colour/size still works; multi → family save.
+    const colors = Array.isArray(payload.colors) ? payload.colors : [];
+    const sizes = Array.isArray(payload.sizes) ? payload.sizes : [];
+    if (colors.length * sizes.length > 1 || colors.length > 1 || sizes.length > 1) {
+      const saved = this.saveFamily(payload);
+      return saved[0] || null;
+    }
+    if (colors.length === 1 && sizes.length === 1) {
+      const saved = this.saveFamily(payload);
+      return saved[0] || null;
+    }
+    const shaped = shapeFlatProduct(payload);
     const product = {
       ...shaped,
       id: uniqueId("prd"),
@@ -114,30 +217,47 @@ export const productService = {
       updatedAt: new Date().toISOString(),
     };
     pushProduct(product);
-    const user = useAuthStore.getState().user;
-    useDataStore.getState().logActivity({
-      userId: user?.id,
-      action: "product_created",
-      description: `Created product ${product.name} (${product.articleNumber}).`,
-    });
     return product;
   },
 
   update(id, payload) {
     const current = this.get(id);
     if (!current) return null;
-    const shaped = shapeProduct({ ...current, ...payload });
+    const colors = Array.isArray(payload.colors)
+      ? payload.colors
+      : Array.isArray(current.colors)
+        ? current.colors
+        : [];
+    const sizes = Array.isArray(payload.sizes)
+      ? payload.sizes
+      : Array.isArray(current.sizes)
+        ? current.sizes
+        : [];
+    // Family edit from product form.
+    if ((colors.length && sizes.length) || payload.articleNumber) {
+      const base = String(payload.articleNumber || current.articleBase || articleBaseOf(current))
+        .trim()
+        .toUpperCase()
+        .replace(/\s+/g, "");
+      // If payload still has multi colours as comma string only, keep flat update path for stock tweaks.
+      if (colors.length >= 1 && sizes.length >= 1 && (payload.colors || payload.sizes || payload.name)) {
+        const saved = this.saveFamily(
+          {
+            ...current,
+            ...payload,
+            articleNumber: base.includes("-") ? articleBaseOf({ articleNumber: base, articleBase: current.articleBase }) : base,
+            colors,
+            sizes,
+          },
+          { editingId: id }
+        );
+        return saved.find((p) => p.id === id) || saved[0] || null;
+      }
+    }
+
+    const shaped = shapeFlatProduct({ ...current, ...payload, id });
     const next = { ...current, ...shaped, id, updatedAt: new Date().toISOString() };
     pushProduct(next);
-    const user = useAuthStore.getState().user;
-    const priceChanged = payload.salePrice !== undefined && payload.salePrice !== current.salePrice;
-    useDataStore.getState().logActivity({
-      userId: user?.id,
-      action: priceChanged ? "price_changed" : "product_edited",
-      description: priceChanged
-        ? `Sale price of ${next.name} updated to ${next.salePrice}.`
-        : `Updated product ${next.name}.`,
-    });
     return next;
   },
 
@@ -170,6 +290,6 @@ export const productService = {
 
   variants(product) {
     if (!product) return [];
-    return this.list().filter((item) => item.name === product.name);
+    return this.listFamily(product);
   },
 };
