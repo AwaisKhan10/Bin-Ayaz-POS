@@ -9,6 +9,8 @@ export const DEFAULT_SETTINGS = {
   receiptFooter: "Thank you for shopping at Bin Ayaz Fashion.",
   receiptShowLogo: true,
   defaultReceiptStyle: "thermal",
+  /** After Complete Sale, send receipt to printer immediately. */
+  autoPrintOnComplete: true,
   lowStockThreshold: 5,
   allowNegativeStock: false,
   theme: "system",

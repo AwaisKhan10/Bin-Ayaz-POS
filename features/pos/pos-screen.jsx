@@ -18,7 +18,8 @@ import { Badge, StockBadge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ConfirmDialog, Modal } from "@/components/ui/modal";
 import { InvoicePreview } from "@/features/pos/invoice-preview";
-import { printSaleReceipt } from "@/lib/print-invoice";
+import { autoPrintSaleReceipt, printSaleReceipt } from "@/lib/print-invoice";
+import { useReceiptPrintHotkey } from "@/hooks/use-receipt-print-hotkey";
 import { SalesmanPicker } from "@/features/pos/salesman-picker";
 import { useI18n } from "@/i18n/provider";
 import { useAuthStore } from "@/store/auth.store";
@@ -75,6 +76,7 @@ export function PosScreen() {
   const addedTimer = useRef(null);
   const debounced = useDebouncedValue(query, 80);
   const currency = settings.currency;
+  useReceiptPrintHotkey(true);
 
   useEffect(() => {
     if (role === ROLES.SALESMAN && user?.id && !useCartStore.getState().salesmanId) {
@@ -199,6 +201,7 @@ export function PosScreen() {
       useCartStore.getState().clearCart();
       useCartStore.getState().setLastCompleted(sale.id);
       toast.success(`${t("pos.completed")} · ${sale.invoiceNumber}`);
+      autoPrintSaleReceipt({ sale, t });
       setInvoiceSale(sale);
     } catch (error) {
       console.error("complete sale", error);

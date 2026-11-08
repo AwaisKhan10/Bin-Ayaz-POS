@@ -19,6 +19,7 @@ import { useAuthStore } from "@/store/auth.store";
 import { useDataStore } from "@/store/data.store";
 import { canManageSettings } from "@/lib/permissions";
 import { readAdminCredentials, writeAdminCredentials } from "@/lib/admin-credentials";
+import { downloadSilentPrintBat } from "@/lib/download-silent-print-bat";
 
 export function SettingsScreen() {
   const { t, locale } = useI18n();
@@ -103,8 +104,33 @@ export function SettingsScreen() {
                 <option value="thermal">{t("settings.receiptThermal")}</option>
                 <option value="a4">{t("settings.receiptPos")}</option>
               </Select>
-              <p className="mt-1 text-xs text-muted">{t("settings.receiptPrintHint")}</p>
+              <p className="mt-1 text-xs text-secondary">{t("settings.receiptPrintHint")}</p>
             </Field>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                defaultChecked={settings.autoPrintOnComplete !== false}
+                disabled={locked}
+                onChange={(e) => save({ autoPrintOnComplete: e.target.checked })}
+              />
+              {t("settings.autoPrint")}
+            </label>
+            <p className="text-xs text-secondary">{t("settings.autoPrintHint")}</p>
+            <div className="rounded-md border border-border bg-surface-2 p-3 space-y-2">
+              <p className="text-sm font-medium">{t("settings.silentPrintTitle")}</p>
+              <p className="text-xs text-secondary">{t("settings.silentPrintHint")}</p>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={locked}
+                onClick={() => {
+                  downloadSilentPrintBat(typeof window !== "undefined" ? window.location.origin : "");
+                  toast.success(t("settings.silentPrintDownloaded"));
+                }}
+              >
+                {t("settings.silentPrintDownload")}
+              </Button>
+            </div>
             <Field label={t("settings.footer")}>
               <Textarea defaultValue={settings.receiptFooter} disabled={locked} onBlur={(e) => save({ receiptFooter: e.target.value })} />
             </Field>

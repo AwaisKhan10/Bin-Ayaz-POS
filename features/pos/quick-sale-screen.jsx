@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { ConfirmDialog, Modal } from "@/components/ui/modal";
 import { InvoicePreview } from "@/features/pos/invoice-preview";
-import { printSaleReceipt } from "@/lib/print-invoice";
+import { autoPrintSaleReceipt, printSaleReceipt } from "@/lib/print-invoice";
+import { useReceiptPrintHotkey } from "@/hooks/use-receipt-print-hotkey";
 import { useI18n } from "@/i18n/provider";
 import { useAuthStore } from "@/store/auth.store";
 import { useCartStore } from "@/store/cart.store";
@@ -58,6 +59,7 @@ export function QuickSaleScreen() {
   const [showOriginalPrice, setShowOriginalPrice] = useState(false);
   const [invoiceSale, setInvoiceSale] = useState(null);
   const [clearOpen, setClearOpen] = useState(false);
+  useReceiptPrintHotkey(true);
 
   const salesmen = useMemo(() => {
     void users;
@@ -333,6 +335,7 @@ export function QuickSaleScreen() {
       setPending(null);
       setStep("salesman");
       toast.success(`${t("pos.completed")} · ${sale.invoiceNumber}`);
+      autoPrintSaleReceipt({ sale, t });
       setInvoiceSale(sale);
     } catch (error) {
       console.error("complete sale", error);
