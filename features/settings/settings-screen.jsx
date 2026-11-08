@@ -19,8 +19,13 @@ import { useAuthStore } from "@/store/auth.store";
 import { useDataStore } from "@/store/data.store";
 import { canManageSettings } from "@/lib/permissions";
 import { readAdminCredentials, writeAdminCredentials } from "@/lib/admin-credentials";
-import { downloadSilentPrintBat } from "@/lib/download-silent-print-bat";
 import { printSetupSampleReceipt } from "@/lib/print-invoice";
+import {
+  clearSavedUsbPrinter,
+  connectUsbThermalPrinter,
+  isDirectUsbPrintReady,
+  readSavedUsbPrinter,
+} from "@/lib/usb-thermal-printer";
 
 export function SettingsScreen() {
   const { t, locale } = useI18n();
@@ -33,6 +38,8 @@ export function SettingsScreen() {
   const [adminKey, setAdminKey] = useState("");
   const [adminConfigured, setAdminConfigured] = useState(false);
   const [adminKeyEditing, setAdminKeyEditing] = useState(false);
+  const [usbReady, setUsbReady] = useState(false);
+  const [usbLabel, setUsbLabel] = useState("");
 
   useEffect(() => {
     const raw = readAdminCredentials();
@@ -40,6 +47,14 @@ export function SettingsScreen() {
     setAdminConfigured(hasKey);
     setAdminKey("");
     setAdminKeyEditing(!hasKey);
+  }, []);
+
+  useEffect(() => {
+    const saved = readSavedUsbPrinter();
+    setUsbLabel(saved?.productName || "");
+    isDirectUsbPrintReady()
+      .then((ready) => setUsbReady(ready))
+      .catch(() => setUsbReady(false));
   }, []);
 
   const save = (patch) => {
@@ -107,6 +122,17 @@ export function SettingsScreen() {
               </Select>
               <p className="mt-1 text-xs text-secondary">{t("settings.receiptPrintHint")}</p>
             </Field>
+            <Field label={t("settings.printMethod")}>
+              <Select
+                defaultValue={settings.printMethod === "browser" ? "browser" : "usb"}
+                disabled={locked}
+                onChange={(e) => save({ printMethod: e.target.value })}
+              >
+                <option value="usb">{t("settings.printMethodUsb")}</option>
+                <option value="browser">{t("settings.printMethodBrowser")}</option>
+              </Select>
+              <p className="mt-1 text-xs text-secondary">{t("settings.printMethodHint")}</p>
+            </Field>
             <label className="flex items-center gap-2 text-sm">
               <input
                 type="checkbox"
@@ -117,34 +143,106 @@ export function SettingsScreen() {
               {t("settings.autoPrint")}
             </label>
             <p className="text-xs text-secondary">{t("settings.autoPrintHint")}</p>
-            <div className="rounded-md border border-border bg-surface-2 p-3 space-y-2">
+            <div className="rounded-md border border-border bg-surface-2 p-3 space-y-3">
+              <p className="text-sm font-medium">{t("settings.usbTitle")}</p>
+              <p className="text-xs text-secondary">{t("settings.usbHint")}</p>
+              <p className="text-xs text-secondary">
+                {usbReady
+                  ? `${t("settings.usbConnected")}${usbLabel ? `: ${usbLabel}` : ""}`
+                  : t("settings.usbMissing")}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  disabled={locked}
+                  onClick={async () => {
+                    try {
+                      const info = await connectUsbThermalPrinter();
+                      setUsbReady(true);
+                      setUsbLabel(info.productName || "");
+                      save({ printMethod: "usb" });
+                      toast.success(t("settings.usbConnectOk"));
+                    } catch (error) {
+                      if (error?.name === "NotFoundError") return;
+                      console.error(error);
+                      toast.error(t("settings.usbConnectFail"));
+                    }
+                  }}
+                >
+                  {t("settings.usbConnect")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={locked || !usbReady}
+                  onClick={() => {
+                    clearSavedUsbPrinter();
+                    setUsbReady(false);
+                    setUsbLabel("");
+                    toast.success(t("settings.usbCleared"));
+                  }}
+                >
+                  {t("settings.usbClear")}
+                </Button>
+              </div>
+            </div>
+            <div className="rounded-md border border-border bg-surface-2 p-3 space-y-3">
               <p className="text-sm font-medium">{t("settings.printSetupTitle")}</p>
               <p className="text-xs text-secondary">{t("settings.printSetupHint")}</p>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Field label={t("settings.receiptChars")}>
+                  <Input
+                    type="number"
+                    defaultValue={settings.receiptCharsPerLine ?? 42}
+                    disabled={locked}
+                    onBlur={(e) =>
+                      save({
+                        receiptCharsPerLine: Math.min(48, Math.max(24, Number(e.target.value) || 42)),
+                      })
+                    }
+                  />
+                </Field>
+                <Field label={t("settings.receiptMargin")}>
+                  <Input
+                    type="number"
+                    defaultValue={settings.receiptLeftMargin ?? 0}
+                    disabled={locked}
+                    onBlur={(e) =>
+                      save({
+                        receiptLeftMargin: Math.min(12, Math.max(0, Number(e.target.value) || 0)),
+                      })
+                    }
+                  />
+                </Field>
+                <Field label={t("settings.receiptFeed")}>
+                  <Input
+                    type="number"
+                    defaultValue={settings.receiptFeedLines ?? 3}
+                    disabled={locked}
+                    onBlur={(e) =>
+                      save({
+                        receiptFeedLines: Math.min(8, Math.max(1, Number(e.target.value) || 3)),
+                      })
+                    }
+                  />
+                </Field>
+              </div>
               <Button
                 type="button"
                 variant="outline"
                 disabled={locked}
-                onClick={() => {
-                  printSetupSampleReceipt(t);
-                  toast.message(t("settings.printSetupOpened"));
+                onClick={async () => {
+                  const result = await printSetupSampleReceipt(t);
+                  if (result?.method === "usb" && result.ok) {
+                    toast.success(t("settings.usbTestOk"));
+                  } else if (result?.ok) {
+                    toast.message(t("settings.printSetupOpened"));
+                  } else {
+                    toast.error(t("settings.usbPrintNeeded"));
+                  }
                 }}
               >
                 {t("settings.printSetupButton")}
-              </Button>
-            </div>
-            <div className="rounded-md border border-border bg-surface-2 p-3 space-y-2">
-              <p className="text-sm font-medium">{t("settings.silentPrintTitle")}</p>
-              <p className="text-xs text-secondary">{t("settings.silentPrintHint")}</p>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={locked}
-                onClick={() => {
-                  downloadSilentPrintBat(typeof window !== "undefined" ? window.location.origin : "");
-                  toast.success(t("settings.silentPrintDownloaded"));
-                }}
-              >
-                {t("settings.silentPrintDownload")}
               </Button>
             </div>
             <Field label={t("settings.footer")}>
