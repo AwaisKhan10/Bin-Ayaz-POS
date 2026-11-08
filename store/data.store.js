@@ -165,73 +165,16 @@ export const useDataStore = create(
       setCategories: (categories) => set({ categories: Array.isArray(categories) ? categories : [] }),
 
       getProductByArticle: (query) => {
-        return get().findScanMatch(query)?.product ?? null;
-      },
-
-      /**
-       * Scan / type lookup — match product barcode, article, OR any variant barcode/sku.
-       * Does not rewrite stored barcodes.
-       */
-      findScanMatch: (query) => {
-        const raw = String(query || "").trim();
-        if (!raw) return null;
-        const candidates = barcodeCandidates(raw);
+        const candidates = barcodeCandidates(query);
         if (!candidates.length) return null;
         const products = get().products;
-        const needle = normalizeBarcode(raw);
-
-        const hits = (value) => {
-          const list = barcodeCandidates(value);
-          return list.some((c) => candidates.includes(c));
-        };
-
-        // 1) Exact variant barcode / sku (keeps old printed colour×size labels working).
-        for (const product of products) {
-          for (const row of product.variants || []) {
-            if (hits(row.barcode) || hits(row.sku)) {
-              return {
-                product,
-                variant: row,
-                color: row.color,
-                size: row.size,
-              };
-            }
-          }
-        }
-
-        // 2) Product barcode / article number / articleBase.
-        for (const product of products) {
-          if (
-            hits(product.barcode) ||
-            hits(product.articleNumber) ||
-            hits(product.articleBase)
-          ) {
-            const rows = Array.isArray(product.variants) ? product.variants : [];
-            if (rows.length === 1) {
-              return {
-                product,
-                variant: rows[0],
-                color: rows[0].color,
-                size: rows[0].size,
-              };
-            }
-            const color = String(product.color || "").split(",")[0].trim();
-            const size = String(product.size || "").split(",")[0].trim();
-            if (color && size && !String(product.color || "").includes(",")) {
-              return { product, variant: null, color, size };
-            }
-            return { product, variant: null, color: null, size: null };
-          }
-        }
-
-        // 3) Soft article contains (typed short codes).
-        const soft =
+        return (
           products.find((p) => {
             const article = normalizeBarcode(p.articleNumber);
-            return article && (article === needle || article.includes(needle) || needle.includes(article));
-          }) ?? null;
-        if (!soft) return null;
-        return { product: soft, variant: null, color: null, size: null };
+            const barcode = normalizeBarcode(p.barcode);
+            return candidates.some((c) => c === article || c === barcode);
+          }) ?? null
+        );
       },
 
       searchProducts: (query) => {
@@ -240,26 +183,15 @@ export const useDataStore = create(
         if (!q) return products;
         const needle = normalizeBarcode(q);
         return products.filter((p) => {
-          const variantBlob = (p.variants || [])
-            .map((row) => [row.barcode, row.sku, row.color, row.size].join(" "))
-            .join(" ");
-          const blob = [p.name, p.articleNumber, p.articleBase, p.barcode, p.color, p.size, p.brand, variantBlob]
+          const blob = [p.name, p.articleNumber, p.barcode, p.color, p.size, p.brand]
             .join(" ")
             .toLowerCase();
           if (blob.includes(q)) return true;
           if (!needle) return false;
-          if (
+          return (
             normalizeBarcode(p.articleNumber).includes(needle) ||
             normalizeBarcode(p.barcode).includes(needle) ||
             barcodeCandidates(p.barcode).some((c) => c === needle)
-          ) {
-            return true;
-          }
-          return (p.variants || []).some(
-            (row) =>
-              normalizeBarcode(row.barcode) === needle ||
-              normalizeBarcode(row.sku) === needle ||
-              barcodeCandidates(row.barcode).some((c) => c === needle)
           );
         });
       },

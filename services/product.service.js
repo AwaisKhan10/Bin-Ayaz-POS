@@ -4,8 +4,6 @@ import { useCartStore } from "@/store/cart.store";
 import { useDataStore } from "@/store/data.store";
 import { stockStatus } from "@/mock/products";
 import { COLLECTIONS, deleteCloudDoc, upsertCloudDoc } from "@/lib/firebase/cloud";
-import { enrichVariantMatrix } from "@/lib/variant-codes";
-
 function pushProduct(product) {
   useDataStore.getState().upsertProduct(product);
   void upsertCloudDoc(COLLECTIONS.products, product.id, product).catch((error) =>
@@ -15,34 +13,12 @@ function pushProduct(product) {
 }
 
 function shapeProduct(payload) {
-  const articleNumber = String(payload.articleNumber || "").trim();
-  const colors = Array.isArray(payload.colors) ? payload.colors : [];
-  const sizes = Array.isArray(payload.sizes) ? payload.sizes : [];
-  // Keep barcode exactly as stored/typed — never normalize away characters for storage.
-  const keepBarcode = String(payload.barcode || "").trim();
-  if (!colors.length || !sizes.length) {
-    return {
-      ...payload,
-      articleNumber,
-      barcode: keepBarcode,
-    };
-  }
-  const variants = enrichVariantMatrix(
-    articleNumber,
-    colors,
-    sizes,
-    Array.isArray(payload.variants) ? payload.variants : []
-  );
+  // Keep the barcode string exactly as stored/typed (only trim).
+  // Never regenerate or rewrite existing catalogue barcodes on save.
   return {
     ...payload,
-    articleNumber,
-    variants,
-    barcode: String(variants[0]?.barcode || keepBarcode).trim(),
-    colors,
-    sizes,
-    color: colors.join(", "),
-    size: sizes.join(", "),
-    stock: variants.reduce((sum, row) => sum + (Number(row.stock) || 0), 0),
+    barcode: String(payload.barcode || "").trim(),
+    articleNumber: String(payload.articleNumber || "").trim(),
   };
 }
 
@@ -71,38 +47,12 @@ export const productService = {
     return useDataStore.getState().getProductByArticle(query);
   },
 
-  /** Prefer exact variant barcode/sku match (color + size). */
-  findByScan(query) {
-    return useDataStore.getState().findScanMatch(query);
-  },
-
   search(query) {
     return useDataStore.getState().searchProducts(query);
   },
 
   categories() {
     return useDataStore.getState().categories;
-  },
-
-  createCategory(name) {
-    const label = String(name || "").trim();
-    if (!label) return null;
-    const existing = useDataStore.getState().categories.find(
-      (c) => String(c.name || "").toLowerCase() === label.toLowerCase()
-    );
-    if (existing) return existing;
-    const category = {
-      id: uniqueId("cat"),
-      name: label,
-      nameUr: label,
-      color: "#C4A035",
-    };
-    const next = [...useDataStore.getState().categories, category];
-    useDataStore.getState().setCategories(next);
-    void upsertCloudDoc(COLLECTIONS.categories, category.id, category).catch((error) =>
-      console.error("category sync", error)
-    );
-    return category;
   },
 
   create(payload) {

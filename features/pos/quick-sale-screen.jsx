@@ -109,39 +109,21 @@ export function QuickSaleScreen() {
     setSelectedSizes(sizes.length === 1 ? [sizes[0]] : []);
   };
 
-  const openFromScan = useCallback(
-    (raw) => {
-      const code = String(raw || "").trim();
-      if (!code) return;
-      const scanned = productService.findByScan(code);
-      const product = scanned?.product;
-      if (!product || product.status !== "active") {
-        toast.error(`${t("pos.noMatch")} (${code})`);
-        return;
-      }
-      setArticle(product.articleNumber || code);
-      setPending(product);
-      if (scanned?.color && scanned?.size) {
-        setSelectedColors([scanned.color]);
-        setSelectedSizes([scanned.size]);
-        toast.success(
-          `${t("pos.addedNow")} · ${product.name} · ${scanned.color} / ${scanned.size}`
-        );
-      } else {
-        resetSelection(product);
-        toast.success(`${t("pos.addedNow")} · ${product.name}`);
-      }
-      setPrice("");
-      setQty("1");
-      setStep("details");
-    },
-    [t]
-  );
-
   const confirmArticle = useCallback(() => {
     const raw = articleRef.current?.value ?? article;
-    openFromScan(raw);
-  }, [article, openFromScan]);
+    const product = productService.findByArticle(raw);
+    if (!product || product.status !== "active") {
+      toast.error(`${t("pos.noMatch")} (${String(raw || "").trim() || "—"})`);
+      return;
+    }
+    setArticle(String(raw || "").trim());
+    setPending(product);
+    resetSelection(product);
+    setPrice("");
+    setQty("1");
+    setStep("details");
+    toast.success(`${t("pos.addedNow")} · ${product.name}`);
+  }, [article, t]);
 
   const handleArticleScan = useCallback(
     (raw) => {
@@ -149,9 +131,21 @@ export function QuickSaleScreen() {
       const code = String(raw || "").trim();
       if (!code) return;
       setArticle(code);
-      requestAnimationFrame(() => openFromScan(code));
+      requestAnimationFrame(() => {
+        const product = productService.findByArticle(code);
+        if (!product || product.status !== "active") {
+          toast.error(`${t("pos.noMatch")} (${code})`);
+          return;
+        }
+        setPending(product);
+        resetSelection(product);
+        setPrice("");
+        setQty("1");
+        setStep("details");
+        toast.success(`${t("pos.addedNow")} · ${product.name}`);
+      });
     },
-    [step, openFromScan]
+    [step, t]
   );
 
   useBarcodeBuffer(handleArticleScan, step === "article");
