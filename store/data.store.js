@@ -175,14 +175,16 @@ export const useDataStore = create(
         if (!raw) return null;
         const candidates = barcodeCandidates(raw);
         const products = get().products;
+        const needle = normalizeBarcode(raw);
 
+        // 1) Exact variant barcode / SKU (each colour×size is its own scan target).
         for (const product of products) {
           for (const row of product.variants || []) {
-            const variantCodes = [
-              normalizeBarcode(row.barcode),
-              normalizeBarcode(row.sku),
-            ].filter(Boolean);
-            if (variantCodes.some((c) => candidates.includes(c) || c === normalizeBarcode(raw))) {
+            const hits = [
+              ...(row.barcode ? barcodeCandidates(row.barcode) : []),
+              ...(row.sku ? barcodeCandidates(row.sku) : []),
+            ];
+            if (hits.some((c) => candidates.includes(c))) {
               return {
                 product,
                 variant: row,
@@ -193,13 +195,26 @@ export const useDataStore = create(
           }
         }
 
+        // 2) Article / product-level barcode — only when it is NOT also a multi-variant SKU prefix miss.
         const product =
           products.find((p) => {
             const article = normalizeBarcode(p.articleNumber);
-            const barcode = normalizeBarcode(p.barcode);
-            return candidates.some((c) => c === article || c === barcode);
+            const barcodeHits = barcodeCandidates(p.barcode);
+            if (article && (article === needle || candidates.includes(article))) return true;
+            return barcodeHits.some((c) => candidates.includes(c));
           }) ?? null;
         if (!product) return null;
+
+        // Single variant product → treat as that exact pick.
+        const rows = Array.isArray(product.variants) ? product.variants : [];
+        if (rows.length === 1) {
+          return {
+            product,
+            variant: rows[0],
+            color: rows[0].color,
+            size: rows[0].size,
+          };
+        }
         return { product, variant: null, color: null, size: null };
       },
 

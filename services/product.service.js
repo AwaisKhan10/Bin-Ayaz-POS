@@ -4,7 +4,6 @@ import { useCartStore } from "@/store/cart.store";
 import { useDataStore } from "@/store/data.store";
 import { stockStatus } from "@/mock/products";
 import { COLLECTIONS, deleteCloudDoc, upsertCloudDoc } from "@/lib/firebase/cloud";
-import { normalizeBarcode } from "@/lib/barcode";
 import { enrichVariantMatrix } from "@/lib/variant-codes";
 
 function pushProduct(product) {
@@ -23,20 +22,22 @@ function shapeProduct(payload) {
     return {
       ...payload,
       articleNumber,
-      barcode: normalizeBarcode(payload.barcode),
+      barcode: String(payload.barcode || "").trim(),
     };
   }
+  // Always migrate legacy numeric barcodes → SKU barcodes so printed labels scan back exactly.
   const variants = enrichVariantMatrix(
     articleNumber,
     colors,
     sizes,
-    Array.isArray(payload.variants) ? payload.variants : []
+    Array.isArray(payload.variants) ? payload.variants : [],
+    { forceSkuBarcode: false }
   );
   return {
     ...payload,
     articleNumber,
     variants,
-    barcode: normalizeBarcode(variants[0]?.barcode || payload.barcode),
+    barcode: variants[0]?.barcode || String(payload.barcode || "").trim(),
     colors,
     sizes,
     color: colors.join(", "),

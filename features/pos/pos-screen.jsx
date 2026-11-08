@@ -159,7 +159,11 @@ export function PosScreen() {
       setAddedId(product.id);
       clearTimeout(addedTimer.current);
       addedTimer.current = setTimeout(() => setAddedId(null), 1600);
-      toast.success(`${t("pos.added")} · ${product.name}`);
+      toast.success(
+        pick?.color && pick?.size
+          ? `${t("pos.added")} · ${product.name} · ${pick.color} / ${pick.size}`
+          : `${t("pos.added")} · ${product.name}`
+      );
       setQuery("");
       setScanning(true);
       requestAnimationFrame(() => {

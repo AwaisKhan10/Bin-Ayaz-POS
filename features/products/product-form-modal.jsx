@@ -568,10 +568,11 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
               size="sm"
               disabled={!colors.length || !sizes.length}
               onClick={() => {
-                const next = enrichVariantMatrix(form.getValues("articleNumber"), colors, sizes, cells).map(
-                  (row) => ({ ...row, barcode: "" })
+                setCells(
+                  enrichVariantMatrix(form.getValues("articleNumber"), colors, sizes, cells, {
+                    forceSkuBarcode: true,
+                  })
                 );
-                setCells(enrichVariantMatrix(form.getValues("articleNumber"), colors, sizes, next));
                 toast.success(t("products.barcodesRefreshed"));
               }}
             >
