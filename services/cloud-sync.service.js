@@ -8,51 +8,9 @@ import {
   upsertCloudBatch,
   upsertCloudDoc,
 } from "@/lib/firebase/cloud";
-import { enrichVariantMatrix } from "@/lib/variant-codes";
 import { useDataStore } from "@/store/data.store";
 import { useSettingsStore } from "@/store/settings.store";
 import { useSyncStore } from "@/store/sync.store";
-
-const repairedBarcodeIds = new Set();
-
-/** One-time migrate legacy numeric variant barcodes → SKU so scan matches print. */
-function repairProductVariantBarcodes(rows) {
-  const next = [];
-  const dirty = [];
-  for (const product of rows || []) {
-    const colors = Array.isArray(product.colors) ? product.colors : [];
-    const sizes = Array.isArray(product.sizes) ? product.sizes : [];
-    const variants = Array.isArray(product.variants) ? product.variants : [];
-    if (!colors.length || !sizes.length || !variants.length) {
-      next.push(product);
-      continue;
-    }
-    const needs =
-      variants.some((row) => /^\d+$/.test(String(row.barcode || "").trim())) ||
-      variants.some((row) => !String(row.sku || "").trim());
-    if (!needs) {
-      next.push(product);
-      continue;
-    }
-    const fixed = enrichVariantMatrix(product.articleNumber, colors, sizes, variants);
-    const repaired = {
-      ...product,
-      variants: fixed,
-      barcode: fixed[0]?.barcode || product.barcode,
-    };
-    next.push(repaired);
-    if (!repairedBarcodeIds.has(product.id)) {
-      repairedBarcodeIds.add(product.id);
-      dirty.push(repaired);
-    }
-  }
-  if (dirty.length) {
-    void upsertCloudBatch(COLLECTIONS.products, dirty).catch((error) =>
-      console.error("variant barcode repair", error)
-    );
-  }
-  return next;
-}
 
 const DEFAULT_CATEGORIES = [
   { id: "cat_general", name: "General", nameUr: "جنرل", color: "#C4A035" },
@@ -125,7 +83,8 @@ export const cloudSyncService = {
     unsubscribers.push(
       subscribeCloudCollection(
         COLLECTIONS.products,
-        (rows) => useDataStore.getState().setProducts(repairProductVariantBarcodes(rows)),
+        // Never rewrite barcodes on sync — printed labels must keep matching Firestore.
+        (rows) => useDataStore.getState().setProducts(rows),
         (error) => console.error("products sync", error)
       )
     );

@@ -4,7 +4,6 @@ import { useCartStore } from "@/store/cart.store";
 import { useDataStore } from "@/store/data.store";
 import { stockStatus } from "@/mock/products";
 import { COLLECTIONS, deleteCloudDoc, upsertCloudDoc } from "@/lib/firebase/cloud";
-import { normalizeBarcode } from "@/lib/barcode";
 import { enrichVariantMatrix } from "@/lib/variant-codes";
 
 function pushProduct(product) {
@@ -19,11 +18,13 @@ function shapeProduct(payload) {
   const articleNumber = String(payload.articleNumber || "").trim();
   const colors = Array.isArray(payload.colors) ? payload.colors : [];
   const sizes = Array.isArray(payload.sizes) ? payload.sizes : [];
+  // Keep barcode exactly as stored/typed — never normalize away characters for storage.
+  const keepBarcode = String(payload.barcode || "").trim();
   if (!colors.length || !sizes.length) {
     return {
       ...payload,
       articleNumber,
-      barcode: normalizeBarcode(payload.barcode),
+      barcode: keepBarcode,
     };
   }
   const variants = enrichVariantMatrix(
@@ -36,7 +37,7 @@ function shapeProduct(payload) {
     ...payload,
     articleNumber,
     variants,
-    barcode: normalizeBarcode(variants[0]?.barcode || payload.barcode),
+    barcode: String(variants[0]?.barcode || keepBarcode).trim(),
     colors,
     sizes,
     color: colors.join(", "),
