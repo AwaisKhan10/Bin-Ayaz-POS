@@ -589,7 +589,7 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
               onClick={() => {
                 setCells(
                   enrichVariantMatrix(form.getValues("articleNumber"), colors, sizes, cells, {
-                    forceSkuBarcode: true,
+                    forceBarcode: true,
                   })
                 );
                 toast.success(t("products.barcodesRefreshed"));
