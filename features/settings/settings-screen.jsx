@@ -232,14 +232,7 @@ export function SettingsScreen() {
                 variant="outline"
                 disabled={locked}
                 onClick={async () => {
-                  const result = await printSetupSampleReceipt(t);
-                  if (result?.method === "usb" && result.ok) {
-                    toast.success(t("settings.usbTestOk"));
-                  } else if (result?.ok) {
-                    toast.message(t("settings.printSetupOpened"));
-                  } else {
-                    toast.error(t("settings.usbPrintNeeded"));
-                  }
+                  await printSetupSampleReceipt(t);
                 }}
               >
                 {t("settings.printSetupButton")}

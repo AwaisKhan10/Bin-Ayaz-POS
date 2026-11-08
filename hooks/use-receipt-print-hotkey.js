@@ -27,7 +27,7 @@ export function useReceiptPrintHotkey(enabled = true) {
 
       event.preventDefault();
       event.stopPropagation();
-      void printSaleReceipt({ sale, t, allowBrowserFallback: true });
+      void printSaleReceipt({ sale, t });
     };
 
     window.addEventListener("keydown", onKey, true);
