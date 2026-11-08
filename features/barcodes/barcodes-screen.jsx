@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Barcode, Printer, RefreshCw, Search } from "lucide-react";
+import { Barcode, Printer, Search } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,12 +17,12 @@ import { useAuthStore } from "@/store/auth.store";
 import { useDataStore } from "@/store/data.store";
 import { productService } from "@/services/product.service";
 import { canManageProducts } from "@/lib/permissions";
-import { barcodePrintValue, generateProductBarcode, productScanCode } from "@/lib/barcode";
-import { printProductBarcodes } from "@/lib/print-barcode";
+import { printBarcodeLabels } from "@/lib/print-barcode";
 import { BRAND } from "@/config/brand";
 import { formatMoney } from "@/lib/currency";
 import { useSettingsStore } from "@/store/settings.store";
-import { splitLabels } from "@/lib/variants";
+import { findStock, splitLabels, stockRows } from "@/lib/variants";
+import { enrichVariantMatrix } from "@/lib/variant-codes";
 import { cn } from "@/lib/utils";
 
 const SETUP_KEY = "bin-ayaz.barcode-printer-setup-v5";
@@ -38,7 +38,6 @@ export function BarcodesScreen() {
   const [selectedId, setSelectedId] = useState("");
   const [color, setColor] = useState("");
   const [size, setSize] = useState("");
-  const [barcode, setBarcode] = useState("");
   const [copies, setCopies] = useState("1");
   const [showSetup, setShowSetup] = useState(false);
 
@@ -71,59 +70,91 @@ export function BarcodesScreen() {
 
   const colors = selected ? splitLabels(selected.color, selected.colors) : [];
   const sizes = selected ? splitLabels(selected.size, selected.sizes) : [];
+  const variants = selected ? stockRows(selected) : [];
+
+  const activeVariant = useMemo(() => {
+    if (!selected) return null;
+    return (
+      findStock(variants, color, size) ||
+      variants[0] ||
+      null
+    );
+  }, [selected, variants, color, size]);
+
+  const barcode = activeVariant?.barcode || selected?.barcode || "";
+  const sku = activeVariant?.sku || selected?.articleNumber || "";
 
   const pickProduct = (product) => {
     setSelectedId(product.id);
     const nextColors = splitLabels(product.color, product.colors);
     const nextSizes = splitLabels(product.size, product.sizes);
-    setColor(nextColors[0] || product.color || "");
-    setSize(nextSizes[0] || product.size || "");
-    setBarcode(productScanCode(product));
+    const rows = stockRows(product);
+    const first = rows[0];
+    setColor(first?.color || nextColors[0] || product.color || "");
+    setSize(first?.size || nextSizes[0] || product.size || "");
   };
 
-  const generate = () => {
-    if (!selected) {
-      toast.error(t("barcodes.needProduct"));
-      return;
-    }
-    const next = generateProductBarcode(selected.articleNumber || selected.name);
-    setBarcode(next);
-    toast.success(`${t("products.barcodeGenerated")}: ${next}`);
+  const ensureVariantBarcodes = (product) => {
+    const nextColors = splitLabels(product.color, product.colors);
+    const nextSizes = splitLabels(product.size, product.sizes);
+    if (!nextColors.length || !nextSizes.length) return product;
+    const previous = Array.isArray(product.variants) ? product.variants : [];
+    const variantsNext = enrichVariantMatrix(
+      product.articleNumber,
+      nextColors,
+      nextSizes,
+      previous
+    );
+    const missing = variantsNext.some((row) => !row.barcode || !row.sku);
+    const incomplete = previous.length !== variantsNext.length || missing;
+    if (!incomplete && previous.every((row) => row.barcode && row.sku)) return product;
+    return productService.update(product.id, {
+      colors: nextColors,
+      sizes: nextSizes,
+      variants: variantsNext,
+      barcode: variantsNext[0]?.barcode || product.barcode,
+    });
   };
 
-  const save = () => {
-    if (!selected) {
-      toast.error(t("barcodes.needProduct"));
-      return null;
-    }
-    const code = String(barcode || "").trim();
-    if (!code) {
+  const printRows = (product, rows, count) => {
+    const entries = rows
+      .filter((row) => row.barcode)
+      .map((row) => ({
+        brand: BRAND.shortName,
+        article: row.sku || product.articleNumber,
+        barcode: row.barcode,
+        color: row.color,
+        size: row.size,
+      }));
+    if (!entries.length) {
       toast.error(t("products.barcodePrintFailed"));
-      return null;
+      return false;
     }
-    const saved = productService.update(selected.id, { barcode: code });
-    toast.success(t("barcodes.saved"));
-    return saved;
+    return printBarcodeLabels(entries, {
+      copies: Math.max(1, Math.min(100, Number(count) || 1)),
+    });
   };
 
-  const printProduct = (product, opts = {}) => {
+  const printProduct = (product) => {
     if (!product) {
       toast.error(t("barcodes.needProduct"));
       return;
     }
-    let code = barcodePrintValue(opts.barcode) || productScanCode(product);
-    if (!code) {
-      code = generateProductBarcode(product.articleNumber || product.name);
+    const ready = ensureVariantBarcodes(product);
+    const rows = stockRows(ready);
+    if (rows.length > 1) {
+      const ok = printRows(ready, rows, 1);
+      if (ok) toast.success(t("products.barcodePrintedAll"));
+      else toast.error(t("products.barcodePrintFailed"));
+      return;
     }
-    const saved = productService.update(product.id, { barcode: code });
-    if (product.id === selectedId) setBarcode(code);
-
-    const ok = printProductBarcodes(saved, {
-      copies: Math.max(1, Math.min(100, Number(opts.copies ?? copies) || 1)),
-      color: opts.color ?? (product.id === selectedId ? color : splitLabels(product.color, product.colors)[0] || product.color || ""),
-      size: opts.size ?? (product.id === selectedId ? size : splitLabels(product.size, product.sizes)[0] || product.size || ""),
-      barcode: code,
-    });
+    const row = rows[0] || {
+      barcode: ready.barcode,
+      sku: ready.articleNumber,
+      color: splitLabels(ready.color, ready.colors)[0] || "",
+      size: splitLabels(ready.size, ready.sizes)[0] || "",
+    };
+    const ok = printRows(ready, [row], 1);
     if (ok) toast.success(t("products.barcodePrinted"));
     else toast.error(t("products.barcodePrintFailed"));
   };
@@ -133,12 +164,37 @@ export function BarcodesScreen() {
       toast.error(t("barcodes.needProduct"));
       return;
     }
-    printProduct(selected, {
-      barcode: String(barcode || "").trim(),
-      color,
-      size,
-      copies,
-    });
+    const ready = ensureVariantBarcodes(selected);
+    const rows = stockRows(ready);
+    const row =
+      findStock(rows, color, size) ||
+      rows[0] || {
+        barcode: ready.barcode,
+        sku: ready.articleNumber,
+        color,
+        size,
+      };
+    if (ready.id === selectedId && rows.length) {
+      const match = findStock(rows, color, size);
+      if (match) {
+        setColor(match.color);
+        setSize(match.size);
+      }
+    }
+    const ok = printRows(ready, [row], copies);
+    if (ok) toast.success(t("products.barcodePrinted"));
+    else toast.error(t("products.barcodePrintFailed"));
+  };
+
+  const printAll = () => {
+    if (!selected) {
+      toast.error(t("barcodes.needProduct"));
+      return;
+    }
+    const ready = ensureVariantBarcodes(selected);
+    const ok = printRows(ready, stockRows(ready), copies);
+    if (ok) toast.success(t("products.barcodePrintedAll"));
+    else toast.error(t("products.barcodePrintFailed"));
   };
 
   if (!allowed) {
@@ -211,7 +267,7 @@ export function BarcodesScreen() {
                       size="icon"
                       className="h-8 w-8 shrink-0"
                       title={t("products.printBarcode")}
-                      onClick={() => printProduct(product, { copies: 1 })}
+                      onClick={() => printProduct(product)}
                     >
                       <Printer className="h-3.5 w-3.5" />
                     </Button>
@@ -228,8 +284,8 @@ export function BarcodesScreen() {
               <Field label={t("products.article")}>
                 <Input value={selected.articleNumber || ""} readOnly className="font-mono" />
               </Field>
-              <Field label={t("products.name")}>
-                <Input value={selected.name || ""} readOnly />
+              <Field label={t("products.sku")}>
+                <Input value={sku} readOnly className="font-mono" />
               </Field>
               <Field label={t("products.color")}>
                 {colors.length > 1 ? (
@@ -241,7 +297,7 @@ export function BarcodesScreen() {
                     ))}
                   </Select>
                 ) : (
-                  <Input value={color} onChange={(e) => setColor(e.target.value)} />
+                  <Input value={color} readOnly />
                 )}
               </Field>
               <Field label={t("products.size")}>
@@ -254,23 +310,12 @@ export function BarcodesScreen() {
                     ))}
                   </Select>
                 ) : (
-                  <Input value={size} onChange={(e) => setSize(e.target.value)} />
+                  <Input value={size} readOnly />
                 )}
               </Field>
               <Field label={t("products.barcode")} className="sm:col-span-2">
-                <div className="flex flex-wrap gap-2">
-                  <Input
-                    value={barcode}
-                    onChange={(e) => setBarcode(e.target.value)}
-                    className="min-w-0 flex-1 font-mono"
-                    placeholder={t("products.barcodePlaceholder")}
-                  />
-                  <Button type="button" variant="outline" onClick={generate}>
-                    <RefreshCw className="h-4 w-4" />
-                    {t("products.generateBarcode")}
-                  </Button>
-                </div>
-                <p className="mt-1.5 text-[11px] text-muted">{t("barcodes.barcodeHint")}</p>
+                <Input value={barcode} readOnly className="font-mono" />
+                <p className="mt-1.5 text-[11px] text-muted">{t("products.variantPrintHint")}</p>
               </Field>
               <Field label={t("products.barcodeCopies")}>
                 <Input
@@ -282,10 +327,13 @@ export function BarcodesScreen() {
                   className="w-28"
                 />
               </Field>
-              <div className="flex items-end gap-2 sm:justify-end">
-                <Button type="button" variant="outline" onClick={save}>
-                  {t("common.save")}
-                </Button>
+              <div className="flex flex-wrap items-end gap-2 sm:justify-end">
+                {variants.length > 1 ? (
+                  <Button type="button" variant="outline" onClick={printAll}>
+                    <Printer className="h-4 w-4" />
+                    {t("products.printAllBarcodes")}
+                  </Button>
+                ) : null}
                 <Button type="button" onClick={print}>
                   <Printer className="h-4 w-4" />
                   {t("products.printBarcode")}
@@ -303,7 +351,7 @@ export function BarcodesScreen() {
           <div className="mt-4 flex justify-center bg-[#f3f3f3] py-6">
             <BarcodeLabelPreview
               brand={BRAND.shortName}
-              article={selected?.articleNumber || ""}
+              article={sku}
               barcode={barcode}
               color={color}
               size={size}
