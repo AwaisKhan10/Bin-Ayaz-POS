@@ -29,7 +29,7 @@ import { FEATURE_FLAGS } from "@/constants/feature-flags";
 import { canReturnSale } from "@/lib/sales";
 import { useRouter } from "next/navigation";
 import { useReceiptDownload } from "@/hooks/use-receipt-download";
-import { useBarcodeBuffer } from "@/hooks/use-barcode";
+import { useBarcodeBuffer, useScanAutoSubmit } from "@/hooks/use-barcode";
 
 function duplicateSale(sale, router) {
   sale.items.forEach((item) => {
@@ -105,6 +105,7 @@ export function SalesScreen() {
   );
 
   useBarcodeBuffer(openScannedInvoice, true);
+  useScanAutoSubmit(query, openScannedInvoice, { minLength: 5, idleMs: 110 });
 
   useEffect(() => {
     if (openedFromQuery.current) return;

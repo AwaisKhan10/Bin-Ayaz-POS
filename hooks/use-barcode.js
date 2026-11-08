@@ -88,18 +88,18 @@ export function useScanAutoSubmit(value, onScan, { minLength = 4, idleMs = 140 }
 
   useEffect(() => {
     const next = String(value || "").trim();
-    if (!next || next.replace(/[\s\-_]/g, "").length < minLength) return undefined;
-    // Only auto-fire for numeric barcodes (USB scan without Enter suffix).
-    // Spaces under printed barcodes are ignored (e.g. "0210045 000013").
-    const cleaned = next.replace(/[\s\-_]/g, "");
-    const barcodeLike = /^\d{6,32}$/.test(cleaned);
-    if (!barcodeLike) return undefined;
+    const compact = next.replace(/[\s\-_/.\\|,]+/g, "");
+    if (!next || compact.length < minLength) return undefined;
+    // Numeric product barcodes, or invoice scans like BA-00110 / BA/00110 (no Enter).
+    const productLike = /^\d{6,32}$/.test(compact);
+    const invoiceLike = /^[a-z]{1,8}\d{3,12}$/i.test(compact) || /^[a-z]+[\-/.]\d+$/i.test(next);
+    if (!productLike && !invoiceLike) return undefined;
 
     lastChange.current = Date.now();
-    lastValue.current = cleaned;
+    lastValue.current = next;
     const id = setTimeout(() => {
-      if (lastValue.current !== cleaned) return;
-      onScanRef.current?.(cleaned);
+      if (lastValue.current !== next) return;
+      onScanRef.current?.(next);
     }, idleMs);
     return () => clearTimeout(id);
   }, [value, minLength, idleMs]);

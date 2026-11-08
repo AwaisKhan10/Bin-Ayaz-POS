@@ -86,16 +86,6 @@ export function ReceiptDocument({ sale, style = "thermal", id = "invoice-print" 
       <p style={{ margin: "0 0 2px" }}>
         {t("invoice.number")}: <strong>{sale.invoiceNumber}</strong>
       </p>
-      {invoiceBarcode ? (
-        <div style={{ margin: "2mm 0 1mm", textAlign: "center" }}>
-          <img
-            src={invoiceBarcode}
-            alt={sale.invoiceNumber}
-            style={{ display: "block", margin: "0 auto", width: "62mm", maxWidth: "100%", height: "12mm" }}
-          />
-          <div style={{ fontSize: 10, marginTop: 2, letterSpacing: 0.5 }}>{sale.invoiceNumber}</div>
-        </div>
-      ) : null}
       <p style={{ margin: "0 0 2px" }}>
         {t("sales.date")}: {formatDate(sale.createdAt)} {formatTime(sale.createdAt)}
       </p>
@@ -177,6 +167,16 @@ export function ReceiptDocument({ sale, style = "thermal", id = "invoice-print" 
         ) : null}
       </div>
       <div style={{ borderTop: dash, margin: "3mm 0 0", paddingTop: 6 }} />
+      {invoiceBarcode ? (
+        <div style={{ margin: "2mm 0 3mm", textAlign: "center" }}>
+          <img
+            src={invoiceBarcode}
+            alt={sale.invoiceNumber}
+            style={{ display: "block", margin: "0 auto", width: "62mm", maxWidth: "100%", height: "12mm" }}
+          />
+          <div style={{ fontSize: 10, marginTop: 2, letterSpacing: 0.5 }}>{sale.invoiceNumber}</div>
+        </div>
+      ) : null}
       <div
         dir="rtl"
         style={{
