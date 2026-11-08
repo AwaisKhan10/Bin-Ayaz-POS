@@ -623,10 +623,16 @@ export const ur = {
     receiptPos: "پی او ایس / A4 پرنٹر",
     receiptPrintHint: "ایک بار سیٹ کریں۔ پرنٹ بٹن ہمیشہ یہی استعمال کرے گا — ہر بار سیٹنگ کی ضرورت نہیں۔",
     autoPrint: "Complete Sale کے بعد خود بخود پرنٹ",
-    autoPrintHint: "سیل مکمل → رسید فوراً پرنٹ۔ Ctrl+P سے آخری بل دوبارہ پرنٹ۔",
-    silentPrintTitle: "Windows پرنٹ ڈائیلاگ بند (سیدھا پرنٹر)",
+    autoPrintHint:
+      "Live پر بھی چلتا ہے (.bat نہیں چاہیے): Complete Sale کے بعد پرنٹ سکرین کھلتی ہے۔ ایک بار پرنٹر + alignment سیٹ کریں → Print۔ اگلی بار Chrome یاد رکھے گا — صرف Print دبائیں۔",
+    printSetupTitle: "پرنٹر اور alignment (ایک بار)",
+    printSetupHint:
+      "یہاں سے پرنٹ سکرین کھولیں۔ تھرمل پرنٹر چنیں، کاغذ/مارجن/alignment سیٹ کریں، پھر Print۔ یہی اس براؤزر کا default بن جائے گا۔ عام استعمال کے لیے .bat نہیں چاہیے۔",
+    printSetupButton: "پرنٹ سیٹ اپ کھولیں (ٹیسٹ رسید)",
+    printSetupOpened: "پرنٹ سیٹ اپ کھل گیا — پرنٹر اور alignment سیٹ کر کے Print دبائیں۔",
+    silentPrintTitle: "اختیاری: پرنٹ سکرین بالکل بند",
     silentPrintHint:
-      "براؤزر عام طور پر خاموش پرنٹ روکتا ہے۔ Helper ڈاؤن لوڈ کریں، تھرمل پرنٹر Windows Default بنائیں، سارا Chrome بند کریں، پھر اسی .bat سے POS کھولیں۔ اس کے بعد Complete Sale / Print / Ctrl+P سیدھا پرنٹر پر جائیں گے۔",
+      "صرف تب جب کلائنٹ بالکل بغیر پرنٹ سکرین چاہے۔ Chrome .bat helper چاہیے۔ عام live استعمال میں نہیں چاہیے — اوپر سیٹ اپ ایک بار کافی ہے۔",
     silentPrintDownload: "Silent-print Chrome launcher ڈاؤن لوڈ (.bat)",
     silentPrintDownloaded: "ڈاؤن لوڈ ہو گیا۔ Chrome بند کر کے چلائیں۔",
     footer: "رسید فوٹر",

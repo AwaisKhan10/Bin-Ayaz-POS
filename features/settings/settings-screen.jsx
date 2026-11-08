@@ -20,6 +20,7 @@ import { useDataStore } from "@/store/data.store";
 import { canManageSettings } from "@/lib/permissions";
 import { readAdminCredentials, writeAdminCredentials } from "@/lib/admin-credentials";
 import { downloadSilentPrintBat } from "@/lib/download-silent-print-bat";
+import { printSetupSampleReceipt } from "@/lib/print-invoice";
 
 export function SettingsScreen() {
   const { t, locale } = useI18n();
@@ -116,6 +117,21 @@ export function SettingsScreen() {
               {t("settings.autoPrint")}
             </label>
             <p className="text-xs text-secondary">{t("settings.autoPrintHint")}</p>
+            <div className="rounded-md border border-border bg-surface-2 p-3 space-y-2">
+              <p className="text-sm font-medium">{t("settings.printSetupTitle")}</p>
+              <p className="text-xs text-secondary">{t("settings.printSetupHint")}</p>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={locked}
+                onClick={() => {
+                  printSetupSampleReceipt(t);
+                  toast.message(t("settings.printSetupOpened"));
+                }}
+              >
+                {t("settings.printSetupButton")}
+              </Button>
+            </div>
             <div className="rounded-md border border-border bg-surface-2 p-3 space-y-2">
               <p className="text-sm font-medium">{t("settings.silentPrintTitle")}</p>
               <p className="text-xs text-secondary">{t("settings.silentPrintHint")}</p>

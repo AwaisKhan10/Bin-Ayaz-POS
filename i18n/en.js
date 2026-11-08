@@ -623,10 +623,16 @@ export const en = {
     receiptPos: "POS / A4 printer",
     receiptPrintHint: "Set once. Print button always uses this — no extra setup each time.",
     autoPrint: "Auto-print after Complete Sale",
-    autoPrintHint: "Sale complete → receipt prints immediately. Ctrl+P also reprints the last bill.",
-    silentPrintTitle: "No Windows print dialog (direct to printer)",
+    autoPrintHint:
+      "Works on live too (no .bat needed): after Complete Sale the print screen opens. Pick printer + alignment once → Print. Next times Chrome remembers it — just press Print.",
+    printSetupTitle: "Printer & alignment (one-time)",
+    printSetupHint:
+      "Open the print screen here. Choose your thermal printer, set paper/margins/alignment, then Print. That becomes the default for this browser. No .bat required for normal use.",
+    printSetupButton: "Open print setup (test receipt)",
+    printSetupOpened: "Print setup opened — set printer & alignment, then Print.",
+    silentPrintTitle: "Optional: hide print screen completely",
     silentPrintHint:
-      "Browsers block silent print by default. Download the helper, set your thermal printer as Windows Default, close all Chrome windows, then open POS with that .bat file. After that, Complete Sale / Print / Ctrl+P go straight to the printer.",
+      "Only if the client wants zero print screen. Needs Chrome .bat helper. Normal live use does not need this — use setup above once, then Print.",
     silentPrintDownload: "Download silent-print Chrome launcher (.bat)",
     silentPrintDownloaded: "Downloaded. Run it after closing Chrome.",
     footer: "Receipt footer",
