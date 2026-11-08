@@ -20,7 +20,7 @@ export function InvoicePreview({ sale, onPrint }) {
       onPrint();
       return;
     }
-    void printSaleReceipt({ sale, t, promptUsb: true });
+    printSaleReceipt({ sale, t });
   };
 
   // Ctrl/Cmd+P while invoice is open → same one-click print (not the whole page).
@@ -32,7 +32,7 @@ export function InvoicePreview({ sale, onPrint }) {
       event.preventDefault();
       event.stopPropagation();
       if (onPrint) onPrint();
-      else void printSaleReceipt({ sale, t, promptUsb: true });
+      else printSaleReceipt({ sale, t });
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);

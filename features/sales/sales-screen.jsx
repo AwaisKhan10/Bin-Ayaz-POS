@@ -185,10 +185,9 @@ export function SalesScreen() {
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={async () => {
+                    onClick={() => {
                       setView(s);
-                      // Same click → USB picker (if needed) → direct print, no Chrome screen.
-                      await printSaleReceipt({ sale: s, t, promptUsb: true });
+                      window.setTimeout(() => printSaleReceipt({ sale: s, t }), 250);
                     }}
                   >
                     <Printer className="h-4 w-4" />

@@ -21,9 +21,6 @@ export function ReceiptDocument({ sale, style = "thermal", id = "invoice-print" 
   const showOriginal = sale.showOriginalPrice === true;
   const ink = "#000000";
   const dash = "1px dashed #000000";
-  const leftPad = Math.min(12, Math.max(0, Number(settings.receiptLeftMargin) || 0));
-  const feedMm = Math.min(16, Math.max(4, (Number(settings.receiptFeedLines) || 3) * 2));
-  const padLeftMm = leftPad * 0.9;
 
   return (
     <div
@@ -34,8 +31,7 @@ export function ReceiptDocument({ sale, style = "thermal", id = "invoice-print" 
         width: "72mm",
         maxWidth: "72mm",
         margin: "0 auto",
-        padding: `2mm 2mm ${feedMm}mm`,
-        paddingLeft: `${2 + padLeftMm}mm`,
+        padding: "2mm 2mm 6mm",
         boxSizing: "border-box",
         background: "#ffffff",
         color: ink,

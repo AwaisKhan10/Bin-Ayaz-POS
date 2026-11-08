@@ -8,7 +8,6 @@ export const BRAND = {
   logoAlt: "Bin Ayaz Fashion",
   legalName: "Bin Ayaz Fashion",
   address: "Opposite to Gharib Market, Bank Road, Mardan",
-  phone: "0300 905 7658",
   /** Shown on printed invoices under shop phone. */
   contacts: [
     { name: "Kamran", phone: "0311 0949067" },
