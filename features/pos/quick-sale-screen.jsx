@@ -110,39 +110,21 @@ export function QuickSaleScreen() {
     setSelectedSizes(sizes.length === 1 ? [sizes[0]] : []);
   };
 
-  const openProductFromScan = useCallback(
-    (raw) => {
-      const code = String(raw || "").trim();
-      if (!code) return;
-      const scanned = productService.findByScan(code);
-      const product = scanned?.product;
-      if (!product || product.status !== "active") {
-        toast.error(`${t("pos.noMatch")} (${code})`);
-        return;
-      }
-      setArticle(product.articleNumber || code);
-      setPending(product);
-      if (scanned?.color && scanned?.size) {
-        setSelectedColors([scanned.color]);
-        setSelectedSizes([scanned.size]);
-        toast.success(
-          `${t("pos.addedNow")} · ${product.name} · ${scanned.color} / ${scanned.size}`
-        );
-      } else {
-        resetSelection(product);
-        toast.success(`${t("pos.addedNow")} · ${product.name}`);
-      }
-      setPrice("");
-      setQty("1");
-      setStep("details");
-    },
-    [t]
-  );
-
   const confirmArticle = useCallback(() => {
     const raw = articleRef.current?.value ?? article;
-    openProductFromScan(raw);
-  }, [article, openProductFromScan]);
+    const product = productService.findByArticle(raw);
+    if (!product || product.status !== "active") {
+      toast.error(`${t("pos.noMatch")} (${String(raw || "").trim() || "—"})`);
+      return;
+    }
+    setArticle(normalizeBarcode(raw) || String(raw || "").trim());
+    setPending(product);
+    resetSelection(product);
+    setPrice("");
+    setQty("1");
+    setStep("details");
+    toast.success(`${t("pos.addedNow")} · ${product.name}`);
+  }, [article, t]);
 
   const handleArticleScan = useCallback(
     (raw) => {
@@ -150,9 +132,22 @@ export function QuickSaleScreen() {
       const code = String(raw || "").trim();
       if (!code) return;
       setArticle(code);
-      requestAnimationFrame(() => openProductFromScan(code));
+      // Defer so input value is current for confirmArticle / DOM read.
+      requestAnimationFrame(() => {
+        const product = productService.findByArticle(code);
+        if (!product || product.status !== "active") {
+          toast.error(`${t("pos.noMatch")} (${code})`);
+          return;
+        }
+        setPending(product);
+        resetSelection(product);
+        setPrice("");
+        setQty("1");
+        setStep("details");
+        toast.success(`${t("pos.addedNow")} · ${product.name}`);
+      });
     },
-    [step, openProductFromScan]
+    [step, t]
   );
 
   useBarcodeBuffer(handleArticleScan, step === "article");

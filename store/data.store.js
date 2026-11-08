@@ -165,75 +165,16 @@ export const useDataStore = create(
       setCategories: (categories) => set({ categories: Array.isArray(categories) ? categories : [] }),
 
       getProductByArticle: (query) => {
-        const match = get().findScanMatch(query);
-        return match?.product ?? null;
-      },
-
-      /** Scan → exact product (1 barcode = 1 product row) or legacy variant. */
-      findScanMatch: (query) => {
-        const raw = String(query || "").trim();
-        if (!raw) return null;
-        const candidates = barcodeCandidates(raw);
+        const candidates = barcodeCandidates(query);
+        if (!candidates.length) return null;
         const products = get().products;
-        const needle = normalizeBarcode(raw);
-
-        const asPick = (product, color, size, variant = null) => ({
-          product,
-          variant:
-            variant ||
-            (color && size
-              ? { color, size, stock: Number(product.stock) || 0, barcode: product.barcode, sku: product.articleNumber }
-              : null),
-          color: color || null,
-          size: size || null,
-        });
-
-        // 1) Flat product: barcode or articleNumber is the unique SKU (BA12-02-S).
-        for (const product of products) {
-          const hits = [
-            ...barcodeCandidates(product.barcode),
-            ...barcodeCandidates(product.articleNumber),
-          ];
-          if (!hits.some((c) => candidates.includes(c))) continue;
-          const color = String(product.color || "").split(",")[0].trim();
-          const size = String(product.size || "").split(",")[0].trim();
-          const rows = Array.isArray(product.variants) ? product.variants : [];
-          if (rows.length <= 1) {
-            return asPick(product, color || rows[0]?.color, size || rows[0]?.size, rows[0] || null);
-          }
-        }
-
-        // 2) Legacy multi-variant parent: match inner variant barcode/sku.
-        for (const product of products) {
-          for (const row of product.variants || []) {
-            const hits = [
-              ...(row.barcode ? barcodeCandidates(row.barcode) : []),
-              ...(row.sku ? barcodeCandidates(row.sku) : []),
-            ];
-            if (hits.some((c) => candidates.includes(c))) {
-              return asPick(product, row.color, row.size, row);
-            }
-          }
-        }
-
-        // 3) Article base only (BA12) — ambiguous when many children exist.
-        const product =
+        return (
           products.find((p) => {
             const article = normalizeBarcode(p.articleNumber);
-            const base = normalizeBarcode(p.articleBase);
-            return article === needle || base === needle;
-          }) ?? null;
-        if (!product) return null;
-        const rows = Array.isArray(product.variants) ? product.variants : [];
-        if (rows.length === 1) {
-          return asPick(product, rows[0].color, rows[0].size, rows[0]);
-        }
-        const color = String(product.color || "").split(",")[0].trim();
-        const size = String(product.size || "").split(",")[0].trim();
-        if (color && size && !String(product.color).includes(",")) {
-          return asPick(product, color, size);
-        }
-        return { product, variant: null, color: null, size: null };
+            const barcode = normalizeBarcode(p.barcode);
+            return candidates.some((c) => c === article || c === barcode);
+          }) ?? null
+        );
       },
 
       searchProducts: (query) => {
@@ -242,26 +183,15 @@ export const useDataStore = create(
         if (!q) return products;
         const needle = normalizeBarcode(q);
         return products.filter((p) => {
-          const variantBlob = (p.variants || [])
-            .map((row) => [row.barcode, row.sku, row.color, row.size].join(" "))
-            .join(" ");
-          const blob = [p.name, p.articleNumber, p.barcode, p.color, p.size, p.brand, variantBlob]
+          const blob = [p.name, p.articleNumber, p.barcode, p.color, p.size, p.brand]
             .join(" ")
             .toLowerCase();
           if (blob.includes(q)) return true;
           if (!needle) return false;
-          if (
+          return (
             normalizeBarcode(p.articleNumber).includes(needle) ||
             normalizeBarcode(p.barcode).includes(needle) ||
             barcodeCandidates(p.barcode).some((c) => c === needle)
-          ) {
-            return true;
-          }
-          return (p.variants || []).some(
-            (row) =>
-              normalizeBarcode(row.barcode) === needle ||
-              normalizeBarcode(row.sku) === needle ||
-              normalizeBarcode(row.sku).includes(needle)
           );
         });
       },

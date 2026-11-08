@@ -3,13 +3,6 @@
 import { useLayoutEffect, useRef } from "react";
 import JsBarcode from "jsbarcode";
 
-function resolveFormat(code, preferred) {
-  if (preferred && preferred !== "CODE128") return preferred;
-  if (/^\d{13}$/.test(code) || /^\d{12}$/.test(code)) return "EAN13";
-  if (/^\d{8}$/.test(code)) return "EAN8";
-  return preferred || "CODE128";
-}
-
 export function BarcodeMark({
   value,
   format = "CODE128",
@@ -25,12 +18,11 @@ export function BarcodeMark({
 
   useLayoutEffect(() => {
     if (!svgRef.current || !code) return;
-    const resolved = resolveFormat(code, format);
     try {
       JsBarcode(svgRef.current, code, {
-        format: resolved,
+        format,
         height,
-        width: resolved.startsWith("EAN") ? Math.max(width, 1.6) : width,
+        width,
         displayValue,
         margin: 0,
         background,
@@ -38,20 +30,7 @@ export function BarcodeMark({
         valid: () => true,
       });
     } catch {
-      try {
-        JsBarcode(svgRef.current, code, {
-          format: "CODE128",
-          height,
-          width,
-          displayValue,
-          margin: 0,
-          background,
-          lineColor,
-          valid: () => true,
-        });
-      } catch {
-        svgRef.current.innerHTML = "";
-      }
+      svgRef.current.innerHTML = "";
     }
   }, [code, format, height, width, displayValue, background, lineColor]);
 

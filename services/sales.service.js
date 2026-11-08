@@ -88,52 +88,24 @@ async function reserveInvoiceNumber() {
   return allocateInvoiceLocally();
 }
 
-/** BA-00110, BA/00110, BA_00110, ba00110 → same key */
-function normalizeInvoiceKey(value) {
-  return String(value || "")
-    .trim()
-    .toLowerCase()
-    .replace(/[\s_\-/.\\|,]+/g, "");
-}
-
-function invoiceSeqDigits(value) {
-  const raw = String(value || "").trim();
-  const parts = raw.split(/[\s_\-/.\\|,]+/);
-  const tail = parts.length > 1 ? parts[parts.length - 1] : raw;
-  return String(tail).replace(/\D/g, "");
-}
-
-function looksLikeInvoiceCode(value) {
-  const q = String(value || "").trim();
-  if (!q) return false;
-  if (/^\d+$/.test(q)) return true;
-  if (/[/\-_.\\|,]/.test(q) && /\d/.test(q)) return true;
-  return /^[a-z]+\d+$/i.test(normalizeInvoiceKey(q));
-}
-
-function invoiceCodesMatch(stored, scanned) {
-  const a = normalizeInvoiceKey(stored);
-  const b = normalizeInvoiceKey(scanned);
-  if (!a || !b) return false;
-  if (a === b) return true;
-  if (a.includes(b) || b.includes(a)) return true;
-  const da = invoiceSeqDigits(stored);
-  const db = invoiceSeqDigits(scanned);
-  if (da && db && (da === db || da.replace(/^0+/, "") === db.replace(/^0+/, ""))) return true;
-  return false;
-}
-
 function saleMatchesQuery(sale, query) {
   const q = String(query || "").trim().toLowerCase();
   if (!q) return true;
   const invoice = String(sale.invoiceNumber || "").toLowerCase();
+  const seq = invoice.split("-").pop() || "";
+  const looksLikeInvoice =
+    q.includes("-") || /^\d+$/.test(q) || /^[a-z]+\-\d+$/i.test(q);
 
   // Invoice searches only match the invoice field (not product/article rows).
-  if (looksLikeInvoiceCode(q)) {
-    return invoiceCodesMatch(invoice, q);
+  if (looksLikeInvoice) {
+    if (invoice === q || invoice.includes(q)) return true;
+    if (/^\d+$/.test(q)) {
+      return seq === q || seq.replace(/^0+/, "") === q.replace(/^0+/, "");
+    }
+    return false;
   }
 
-  if (invoice.includes(q) || normalizeInvoiceKey(invoice).includes(normalizeInvoiceKey(q))) return true;
+  if (invoice.includes(q)) return true;
   const people = [sale.cashier?.name, sale.salesman?.name, sale.salesmanCode, sale.salesman?.code]
     .filter(Boolean)
     .join(" ")
@@ -205,28 +177,6 @@ export const salesService = {
     const store = useDataStore.getState();
     const sale = store.sales.find((s) => s.id === id);
     return sale ? store.enrichSale(sale) : null;
-  },
-
-  /** Resolve a scanned invoice barcode / typed invoice number to one sale. */
-  findByInvoice(code) {
-    const raw = String(code || "").trim();
-    if (!raw) return null;
-    const store = useDataStore.getState();
-    const sales = store.sales.map((s) => store.enrichSale(s));
-
-    // Exact ignoring - / _ spaces (BA/00110 === BA-00110)
-    const exactNorm = sales.find((s) => invoiceCodesMatch(s.invoiceNumber, raw));
-    if (exactNorm) {
-      const sameNorm = sales.filter((s) => invoiceCodesMatch(s.invoiceNumber, raw));
-      if (sameNorm.length === 1) return sameNorm[0];
-      // Multiple same number (legacy dupes) → newest
-      return sameNorm.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0];
-    }
-
-    const hits = sales.filter((s) => saleMatchesQuery(s, raw));
-    if (!hits.length) return null;
-    if (hits.length === 1) return hits[0];
-    return hits.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0];
   },
 
   async complete({ items, orderDiscount, paymentMethod, cashReceived, salesmanId, taxPercent, showOriginalPrice, billTotal }) {

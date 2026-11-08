@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Copy, Download, Eye, Printer, Trash2, Undo2 } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
@@ -29,7 +29,6 @@ import { FEATURE_FLAGS } from "@/constants/feature-flags";
 import { canReturnSale } from "@/lib/sales";
 import { useRouter } from "next/navigation";
 import { useReceiptDownload } from "@/hooks/use-receipt-download";
-import { useBarcodeBuffer, useScanAutoSubmit } from "@/hooks/use-barcode";
 
 function duplicateSale(sale, router) {
   sale.items.forEach((item) => {
@@ -80,70 +79,25 @@ export function SalesScreen() {
   );
   const table = paginate(rows, page, 10);
   const openedFromQuery = useRef(false);
-  const searchRef = useRef(null);
-
-  const openScannedInvoice = useCallback(
-    (code) => {
-      const sale = salesService.findByInvoice(code);
-      if (!sale) {
-        toast.error(`${t("sales.invoiceNotFound")} (${String(code || "").trim() || "—"})`);
-        return;
-      }
-      setQuery(sale.invoiceNumber || String(code || "").trim());
-      setPage(1);
-      if (allowReturn && canReturnSale(sale)) {
-        setReturning(sale);
-        setView(null);
-        toast.success(`${t("sales.scanOpenedReturn")} · ${sale.invoiceNumber}`);
-        return;
-      }
-      setReturning(null);
-      setView(sale);
-      toast.success(`${t("sales.scanOpenedView")} · ${sale.invoiceNumber}`);
-    },
-    [allowReturn, t]
-  );
-
-  useBarcodeBuffer(openScannedInvoice, true);
-  useScanAutoSubmit(query, openScannedInvoice, { minLength: 5, idleMs: 110 });
 
   useEffect(() => {
     if (openedFromQuery.current) return;
     const params = new URLSearchParams(window.location.search);
     const saleId = params.get("sale");
     const invoice = params.get("invoice");
-    const wantReturn = params.get("return") === "1";
     if (!saleId && !invoice) return;
     const match = rows.find((s) => s.id === saleId || s.invoiceNumber === invoice);
     if (match) {
-      if (wantReturn && allowReturn && canReturnSale(match)) setReturning(match);
-      else setView(match);
+      setView(match);
       openedFromQuery.current = true;
     }
-  }, [rows, allowReturn]);
+  }, [rows]);
 
   return (
     <div>
       <PageHeader title={t("sales.title")} subtitle={t("sales.subtitle")} />
-      <p className="mb-3 text-xs text-secondary">{t("sales.scanHint")}</p>
       <div className="mb-4 flex flex-wrap gap-2">
-        <Input
-          ref={searchRef}
-          className="max-w-xs"
-          placeholder={t("sales.searchInvoice")}
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setPage(1);
-          }}
-          onKeyDown={(e) => {
-            if (e.key !== "Enter") return;
-            const value = String(e.currentTarget.value || "").trim();
-            if (!value) return;
-            e.preventDefault();
-            openScannedInvoice(value);
-          }}
-        />
+        <Input className="max-w-xs" placeholder={t("common.search")} value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} />
         <Input type="date" className="w-40" value={from} onChange={(e) => setFrom(e.target.value)} />
         <Input type="date" className="w-40" value={to} onChange={(e) => setTo(e.target.value)} />
         <Select className="w-44" value={cashierId} onChange={(e) => { setCashierId(e.target.value); setPage(1); }}>

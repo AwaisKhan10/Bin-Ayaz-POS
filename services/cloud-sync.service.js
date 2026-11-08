@@ -2,97 +2,53 @@
 
 import {
   COLLECTIONS,
-  deleteCloudDoc,
   listCloudCollection,
   subscribeCloudCollection,
   subscribeCloudDoc,
   upsertCloudBatch,
   upsertCloudDoc,
 } from "@/lib/firebase/cloud";
-import { explodeLegacyVariantProducts } from "@/lib/article-family";
-import { generateProductBarcode, isNumericBarcode } from "@/lib/barcode";
+import { enrichVariantMatrix } from "@/lib/variant-codes";
 import { useDataStore } from "@/store/data.store";
 import { useSettingsStore } from "@/store/settings.store";
 import { useSyncStore } from "@/store/sync.store";
 
-const explodedOnce = new Set();
-const numericOnce = new Set();
+const repairedBarcodeIds = new Set();
 
-/**
- * Only explode new BA* article parents (e.g. BA12) into one product per barcode.
- * Older catalogue parents stay as-is unless re-saved from the product form.
- */
-function migrateExplodedProducts(rows) {
-  const baParents = (rows || []).filter((product) => {
+/** One-time migrate legacy numeric variant barcodes → SKU so scan matches print. */
+function repairProductVariantBarcodes(rows) {
+  const next = [];
+  const dirty = [];
+  for (const product of rows || []) {
+    const colors = Array.isArray(product.colors) ? product.colors : [];
+    const sizes = Array.isArray(product.sizes) ? product.sizes : [];
     const variants = Array.isArray(product.variants) ? product.variants : [];
-    if (variants.length <= 1) return false;
-    return /^BA\d+$/i.test(String(product.articleNumber || "").trim());
-  });
-  if (!baParents.length) return rows;
-
-  const { dirty, deleteIds } = explodeLegacyVariantProducts(baParents);
-  const key = deleteIds.slice().sort().join(",") || `ba${dirty.length}`;
-  if ((dirty.length || deleteIds.length) && !explodedOnce.has(key)) {
-    explodedOnce.add(key);
-    if (dirty.length) {
-      void upsertCloudBatch(COLLECTIONS.products, dirty).catch((error) =>
-        console.error("explode BA variants", error)
-      );
+    if (!colors.length || !sizes.length || !variants.length) {
+      next.push(product);
+      continue;
     }
-    for (const id of deleteIds) {
-      void deleteCloudDoc(COLLECTIONS.products, id).catch((error) =>
-        console.error("delete BA parent", error)
-      );
+    const needs =
+      variants.some((row) => /^\d+$/.test(String(row.barcode || "").trim())) ||
+      variants.some((row) => !String(row.sku || "").trim());
+    if (!needs) {
+      next.push(product);
+      continue;
+    }
+    const fixed = enrichVariantMatrix(product.articleNumber, colors, sizes, variants);
+    const repaired = {
+      ...product,
+      variants: fixed,
+      barcode: fixed[0]?.barcode || product.barcode,
+    };
+    next.push(repaired);
+    if (!repairedBarcodeIds.has(product.id)) {
+      repairedBarcodeIds.add(product.id);
+      dirty.push(repaired);
     }
   }
-
-  const remove = new Set(deleteIds);
-  const kept = (rows || []).filter((p) => !remove.has(p.id));
-  const extras = dirty.filter((p) => !kept.some((k) => k.id === p.id));
-  return [...kept, ...extras];
-}
-
-/** Convert letter SKU barcodes (BA12-02-S) → stable numeric EAN-13 for hardware scanners. */
-function migrateNumericBarcodes(rows) {
-  const dirty = [];
-  const next = (rows || []).map((product) => {
-    const article = String(product.articleNumber || "").trim();
-    const barcode = String(product.barcode || "").trim();
-    const needs =
-      /[A-Za-z]/.test(barcode) ||
-      /^0\d+$/.test(barcode) ||
-      (!barcode && article);
-    if (!needs) return product;
-    const seed = article || barcode;
-    const numeric = generateProductBarcode(seed);
-    if (isNumericBarcode(barcode) && !barcode.startsWith("0") && barcode === numeric) {
-      return product;
-    }
-    const variants = Array.isArray(product.variants) && product.variants.length
-      ? product.variants.map((row, index) =>
-          index === 0
-            ? { ...row, barcode: numeric, sku: row.sku || article }
-            : row
-        )
-      : [
-          {
-            color: String(product.color || "").split(",")[0].trim(),
-            size: String(product.size || "").split(",")[0].trim(),
-            sku: article,
-            barcode: numeric,
-            stock: Number(product.stock) || 0,
-          },
-        ];
-    const fixed = { ...product, barcode: numeric, variants };
-    if (!numericOnce.has(product.id)) {
-      numericOnce.add(product.id);
-      dirty.push(fixed);
-    }
-    return fixed;
-  });
   if (dirty.length) {
     void upsertCloudBatch(COLLECTIONS.products, dirty).catch((error) =>
-      console.error("numeric barcode migrate", error)
+      console.error("variant barcode repair", error)
     );
   }
   return next;
@@ -169,8 +125,7 @@ export const cloudSyncService = {
     unsubscribers.push(
       subscribeCloudCollection(
         COLLECTIONS.products,
-        (rows) =>
-          useDataStore.getState().setProducts(migrateNumericBarcodes(migrateExplodedProducts(rows))),
+        (rows) => useDataStore.getState().setProducts(repairProductVariantBarcodes(rows)),
         (error) => console.error("products sync", error)
       )
     );

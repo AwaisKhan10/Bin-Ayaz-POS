@@ -17,54 +17,12 @@ import { useDataStore } from "@/store/data.store";
 import { productService } from "@/services/product.service";
 import { productSchema } from "@/schemas/forms";
 import { canViewCostPrice } from "@/lib/permissions";
+import { generateProductBarcode } from "@/lib/barcode";
 import { cn } from "@/lib/utils";
-import { totalStock } from "@/lib/variants";
-import { COLOR_CODE_PRESETS, colorCodeFor, enrichVariantMatrix } from "@/lib/variant-codes";
-import { articleBaseOf } from "@/lib/article-family";
+import { editableMatrix, groupedStock, matrixFor, totalStock } from "@/lib/variants";
 
-const COLOR_PRESETS = Object.keys(COLOR_CODE_PRESETS).filter((name) => name !== "Gray" && name !== "Coffe");
-const SIZE_PRESETS = [
-  "XS",
-  "S",
-  "M",
-  "L",
-  "XL",
-  "XXL",
-  "XXXL",
-  "4XL",
-  "5XL",
-  "6XL",
-  "7XL",
-  "8XL",
-  "One Size",
-  "12",
-  "14",
-  "16",
-  "17",
-  "18",
-  "19",
-  "23",
-  "24",
-  "25",
-  "26",
-  "27",
-  "28",
-  "30",
-  "32",
-  "48",
-  "50",
-  "52",
-  "54",
-  "56",
-  "58",
-  "70",
-  "75",
-  "80",
-  "85",
-  "90",
-  "95",
-  "FLI",
-];
+const COLOR_PRESETS = ["Black", "White", "Navy", "Charcoal", "Brown", "Olive", "Grey", "Beige", "Maroon", "Burgundy", "Camel", "Ivory"];
+const SIZE_PRESETS = ["XS", "S", "M", "L", "XL", "XXL", "XXXL", "One Size"];
 const empty = {
   name: "",
   articleNumber: "",
@@ -125,17 +83,7 @@ function compressImage(file) {
   });
 }
 
-function MultiValueField({
-  label,
-  hint,
-  placeholder,
-  addLabel,
-  values,
-  suggestions,
-  onChange,
-  error,
-  codeFor,
-}) {
+function MultiValueField({ label, hint, placeholder, addLabel, values, suggestions, onChange, error }) {
   const [draft, setDraft] = useState("");
 
   const add = (raw) => {
@@ -170,29 +118,9 @@ function MultiValueField({
         </Button>
       </div>
       <p className="mt-1.5 text-[11px] text-muted">{hint}</p>
-      {values.length ? (
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {values.map((item) => {
-            const code = codeFor?.(item);
-            return (
-              <span
-                key={`sel-${item}`}
-                className="inline-flex items-center gap-1 rounded-full border border-brand bg-brand/15 px-2.5 py-1 text-xs font-medium"
-              >
-                {item}
-                {code ? <span className="font-mono text-[10px] opacity-80">· {code}</span> : null}
-                <button type="button" className="opacity-70 hover:opacity-100" onClick={() => remove(item)}>
-                  ×
-                </button>
-              </span>
-            );
-          })}
-        </div>
-      ) : null}
       <div className="mt-2 flex flex-wrap gap-1.5">
         {suggestions.map((item) => {
           const on = selected.has(item.toLowerCase());
-          const code = codeFor?.(item);
           return (
             <button
               key={item}
@@ -204,7 +132,6 @@ function MultiValueField({
               )}
             >
               {item}
-              {code ? <span className="ml-1 font-mono text-[10px] opacity-80">{code}</span> : null}
             </button>
           );
         })}
@@ -231,51 +158,32 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
   const [colorError, setColorError] = useState("");
   const [sizeError, setSizeError] = useState("");
   const [existingId, setExistingId] = useState(null);
-  const [categoryDraft, setCategoryDraft] = useState("");
   const form = useForm({
     resolver: zodResolver(productSchema),
     defaultValues: empty,
   });
-  const articleWatch = form.watch("articleNumber");
 
-  const rebuildCells = (nextColors, nextSizes, previous = cells) => {
-    const article = String(form.getValues("articleNumber") || "").trim();
-    setCells(enrichVariantMatrix(article, nextColors, nextSizes, previous));
-  };
-
-  const fillFromFamily = (base, template, matrix) => {
-    if (!template) return;
-    form.reset({
-      ...empty,
-      ...template,
-      articleNumber: base,
-      barcode: "",
-      color: matrix.colors[0] || template.color || "Black",
-      size: matrix.sizes[0] || template.size || "M",
-      stock: totalStock(matrix.cells),
-    });
-    setColors(matrix.colors);
-    setSizes(matrix.sizes);
-    setCells(matrix.cells);
-    setUnsplitHint(false);
-    const uploaded = [...(template.images ?? [])];
-    if (template.image && !uploaded.includes(template.image)) uploaded.unshift(template.image);
+  const fillFromProduct = (current) => {
+    if (!current) return;
+    form.reset(current);
+    const nextColors = splitList(current.color, current.colors);
+    const nextSizes = splitList(current.size, current.sizes);
+    setColors(nextColors);
+    setSizes(nextSizes);
+    setCells(editableMatrix(current, nextColors, nextSizes));
+    setUnsplitHint(
+      !(Array.isArray(current.variants) && current.variants.length) &&
+        nextColors.length * nextSizes.length > 1 &&
+        Number(current.stock) > 0
+    );
+    const uploaded = [...(current.images ?? [])];
+    if (current.image && !uploaded.includes(current.image)) uploaded.unshift(current.image);
     setImages(uploaded.filter((src) => src && !String(src).startsWith("/products/")));
-    const photos = [
-      ...(Array.isArray(matrix.colorImages) ? matrix.colorImages : []),
-      ...(Array.isArray(template.colorImages) ? template.colorImages : []),
-    ]
-      .map((row) => ({ color: String(row.color || "").trim(), image: row.image || "" }))
-      .filter((row) => row.color && row.image);
-    const dedup = [];
-    const seen = new Set();
-    for (const row of photos) {
-      const key = row.color.toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      dedup.push(row);
-    }
-    setColorImages(dedup);
+    setColorImages(
+      (Array.isArray(current.colorImages) ? current.colorImages : [])
+        .map((row) => ({ color: String(row.color || "").trim(), image: row.image || "" }))
+        .filter((row) => row.color && row.image)
+    );
     setColorError("");
     setSizeError("");
   };
@@ -287,8 +195,8 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
       setExistingId(null);
       return;
     }
-    const family = productService.familyFormState(query);
-    if (!family?.members?.length) {
+    const found = productService.findByArticle(query);
+    if (!found) {
       if (existingId) {
         form.reset({ ...empty, articleNumber: query });
         setColors([]);
@@ -303,8 +211,9 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
       setExistingId(null);
       return;
     }
-    setExistingId(family.members[0].id);
-    fillFromFamily(family.base, family.template || family.members[0], family);
+    setExistingId(found.id);
+    fillFromProduct(found);
+    form.setValue("articleNumber", found.articleNumber);
   };
 
   useEffect(() => {
@@ -328,35 +237,12 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
       form.reset(empty);
       return;
     }
-    const base = articleBaseOf(current);
-    const family = productService.familyFormState(current) || productService.familyFormState(base);
-    if (family?.members?.length) {
-      fillFromFamily(family.base || base, family.template || current, family);
-    } else {
-      fillFromFamily(base, current, {
-        colors: splitList(current.color, current.colors),
-        sizes: splitList(current.size, current.sizes),
-        cells: enrichVariantMatrix(
-          base,
-          splitList(current.color, current.colors),
-          splitList(current.size, current.sizes),
-          current.variants || []
-        ),
-        colorImages: current.colorImages || [],
-      });
-    }
+    fillFromProduct(current);
   }, [editing, form]);
 
   useEffect(() => {
     form.setValue("stock", totalStock(cells));
   }, [cells, form]);
-
-  // Article prefix change → refresh SKU + barcodes for every colour×size.
-  useEffect(() => {
-    if (!colors.length || !sizes.length) return;
-    rebuildCells(colors, sizes, cells);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when article text changes
-  }, [articleWatch]);
 
   const colorSuggestions = useMemo(
     () => uniqueLabels([...COLOR_PRESETS, ...products.flatMap((product) => splitList(product.color, product.colors)), ...colors]),
@@ -376,31 +262,41 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
       setSizeError(t("products.needSize"));
       return;
     }
-    const base = String(values.articleNumber || "")
-      .trim()
-      .toUpperCase()
-      .replace(/\s+/g, "");
     const targetId = editing === "new" ? existingId : editing;
+    const taken = products.some(
+      (p) =>
+        p.articleNumber.toLowerCase() === values.articleNumber.toLowerCase() &&
+        p.id !== targetId
+    );
+    if (taken) {
+      toast.error(t("validation.articleTaken"));
+      return;
+    }
     const photos = colors
       .map((color) => ({
         color,
         image: colorImages.find((row) => row.color.toLowerCase() === color.toLowerCase())?.image || "",
       }))
       .filter((row) => row.image);
+    const barcode =
+      String(values.barcode || "").trim() || generateProductBarcode(values.articleNumber);
     const payload = {
       ...values,
-      articleNumber: base,
+      barcode,
+      color: colors.join(", "),
+      size: sizes.join(", "),
       colors,
       sizes,
       variants: cells,
+      stock: totalStock(cells),
       colorImages: photos,
       images: photos.length ? photos.map((row) => row.image) : images,
       image: photos[0]?.image ?? images[0] ?? null,
     };
-    const savedList = productService.saveFamily(payload, { editingId: targetId });
+    const saved = targetId ? productService.update(targetId, payload) : productService.create(payload);
     toast.success(targetId ? t("products.updated") : t("products.created"));
     onClose?.();
-    onSaved?.(savedList?.[0] || null);
+    onSaved?.(saved);
   };
 
   const productId = editing === "new" ? existingId : editing;
@@ -472,6 +368,32 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
           <Input {...form.register("name")} />
         </Field>
         <Field
+          label={t("products.barcode")}
+          error={form.formState.errors.barcode ? t(form.formState.errors.barcode.message) : ""}
+        >
+          <div className="flex gap-2">
+            <Input
+              {...form.register("barcode")}
+              className="min-w-0 flex-1 font-mono"
+              placeholder={t("products.barcodePlaceholder")}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              className="shrink-0"
+              onClick={() => {
+                const article = form.getValues("articleNumber");
+                const code = generateProductBarcode(article);
+                form.setValue("barcode", code, { shouldDirty: true, shouldValidate: true });
+                toast.success(t("products.barcodeGenerated"));
+              }}
+            >
+              {t("products.generateBarcode")}
+            </Button>
+          </div>
+          <p className="mt-1.5 text-[11px] text-muted">{t("products.barcodeFieldHint")}</p>
+        </Field>
+        <Field
           label={t("products.brand")}
           error={form.formState.errors.brand ? t(form.formState.errors.brand.message) : ""}
         >
@@ -479,13 +401,12 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
         </Field>
         <MultiValueField
           label={t("products.color")}
-          hint={t("products.colorsHintCoded")}
+          hint={t("products.colorsHint")}
           placeholder={t("products.colorPlaceholder")}
           addLabel={t("products.addValue")}
           values={colors}
           suggestions={colorSuggestions}
           error={colorError}
-          codeFor={(color) => colorCodeFor(color)}
           onChange={(next) => {
             const removed = colors.filter(
               (color) => !next.some((item) => item.toLowerCase() === color.toLowerCase())
@@ -494,7 +415,7 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
             const kept = blocked.length ? uniqueLabels([...next, ...blocked]) : next;
             if (blocked.length) toast.error(t("products.colorHasSales"));
             setColors(kept);
-            rebuildCells(kept, sizes, cells);
+            setCells((prev) => matrixFor(kept, sizes, prev));
             setColorImages((current) =>
               current.filter((row) => kept.some((color) => color.toLowerCase() === row.color.toLowerCase()))
             );
@@ -504,7 +425,7 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
         />
         <MultiValueField
           label={t("products.size")}
-          hint={t("products.sizesHintCoded")}
+          hint={t("products.sizesHint")}
           placeholder={t("products.sizePlaceholder")}
           addLabel={t("products.addValue")}
           values={sizes}
@@ -512,54 +433,19 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
           error={sizeError}
           onChange={(next) => {
             setSizes(next);
-            rebuildCells(colors, next, cells);
+            setCells((prev) => matrixFor(colors, next, prev));
             setSizeError("");
             form.setValue("size", next[0] || "M");
           }}
         />
-        <Field label={t("products.category")} className="sm:col-span-2">
-          <div className="flex flex-wrap gap-2">
-            <Select {...form.register("categoryId")} className="min-w-[180px] flex-1">
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
-            <Input
-              className="min-w-[140px] flex-1"
-              value={categoryDraft}
-              placeholder={t("products.newCategory")}
-              onChange={(e) => setCategoryDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key !== "Enter") return;
-                e.preventDefault();
-                const created = productService.createCategory(categoryDraft);
-                if (created) {
-                  form.setValue("categoryId", created.id);
-                  setCategoryDraft("");
-                  toast.success(t("products.categoryAdded"));
-                }
-              }}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                const created = productService.createCategory(categoryDraft);
-                if (!created) {
-                  toast.error(t("validation.required"));
-                  return;
-                }
-                form.setValue("categoryId", created.id);
-                setCategoryDraft("");
-                toast.success(t("products.categoryAdded"));
-              }}
-            >
-              {t("products.addCategory")}
-            </Button>
-          </div>
-          <p className="mt-1.5 text-[11px] text-muted">{t("products.categoryHint")}</p>
+        <Field label={t("products.category")}>
+          <Select {...form.register("categoryId")}>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </Select>
         </Field>
         <Field label={t("products.status")}>
           <Select {...form.register("status")}>
@@ -576,80 +462,67 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
           <Input type="number" {...form.register("salePrice")} />
         </Field>
         <div className="sm:col-span-2">
-          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="text-sm text-secondary">{t("products.stockByVariant")}</p>
-              <p className="text-[11px] text-muted">{t("products.variantBarcodeHint")}</p>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={!colors.length || !sizes.length}
-              onClick={() => {
-                setCells(
-                  enrichVariantMatrix(form.getValues("articleNumber"), colors, sizes, cells, {
-                    forceBarcode: true,
-                  })
-                );
-                toast.success(t("products.barcodesRefreshed"));
-              }}
-            >
-              {t("products.regenerateBarcodes")}
-            </Button>
-          </div>
+          <p className="mb-1 text-sm text-secondary">{t("products.stockByVariant")}</p>
+          <p className="text-[11px] text-muted">{t("products.stockByVariantHint")}</p>
           {unsplitHint ? <p className="mt-1 text-[11px] text-warning">{t("products.unsplitHint")}</p> : null}
           {colors.length && sizes.length ? (
             <div className="mt-3 overflow-x-auto">
-              <table className="w-full min-w-[520px] text-sm">
+              <table className="w-full min-w-[280px] text-sm">
                 <thead>
                   <tr>
                     <th className="px-2 py-1 text-start text-[11px] uppercase text-muted">{t("products.color")}</th>
-                    <th className="px-2 py-1 text-start text-[11px] uppercase text-muted">{t("products.colorCode")}</th>
-                    <th className="px-2 py-1 text-start text-[11px] uppercase text-muted">{t("products.size")}</th>
-                    <th className="px-2 py-1 text-start text-[11px] uppercase text-muted">{t("products.sku")}</th>
-                    <th className="px-2 py-1 text-start text-[11px] uppercase text-muted">{t("products.barcode")}</th>
-                    <th className="px-2 py-1 text-start text-[11px] uppercase text-muted">{t("inventory.stock")}</th>
+                    {sizes.map((size) => (
+                      <th key={size} className="px-2 py-1 text-start text-[11px] uppercase text-muted">
+                        {size}
+                      </th>
+                    ))}
+                    <th className="px-2 py-1 text-start text-[11px] uppercase text-muted">{t("products.stockTotal")}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {cells.map((cell) => (
-                    <tr key={`${cell.color}-${cell.size}`}>
-                      <td className="px-2 py-1 font-medium">{cell.color}</td>
-                      <td className="px-2 py-1 font-mono text-xs">{cell.colorCode}</td>
-                      <td className="px-2 py-1">{cell.size}</td>
-                      <td className="px-2 py-1 font-mono text-xs">{cell.sku}</td>
-                      <td className="px-2 py-1 font-mono text-[11px]">{cell.barcode}</td>
-                      <td className="px-2 py-1">
-                        <Input
-                          type="number"
-                          min={0}
-                          className="h-9 w-20"
-                          value={cell.stock ?? 0}
-                          onChange={(event) => {
-                            const stock = Math.max(0, Math.floor(Number(event.target.value) || 0));
-                            setCells((prev) =>
-                              prev.map((item) =>
-                                item.color === cell.color && item.size === cell.size
-                                  ? { ...item, stock }
-                                  : item
-                              )
-                            );
-                            setUnsplitHint(false);
-                          }}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
+                  {colors.map((color) => {
+                    const rowTotal = cells
+                      .filter((cell) => cell.color === color)
+                      .reduce((sum, cell) => sum + (Number(cell.stock) || 0), 0);
+                    return (
+                      <tr key={color}>
+                        <td className="px-2 py-1 font-medium">{color}</td>
+                        {sizes.map((size) => {
+                          const cell = cells.find((item) => item.color === color && item.size === size);
+                          return (
+                            <td key={`${color}-${size}`} className="px-2 py-1">
+                              <Input
+                                type="number"
+                                min={0}
+                                className="h-9 w-20"
+                                value={cell?.stock ?? 0}
+                                onChange={(event) => {
+                                  const stock = Math.max(0, Math.floor(Number(event.target.value) || 0));
+                                  setCells((prev) =>
+                                    prev.map((item) =>
+                                      item.color === color && item.size === size ? { ...item, stock } : item
+                                    )
+                                  );
+                                  setUnsplitHint(false);
+                                }}
+                              />
+                            </td>
+                          );
+                        })}
+                        <td className="px-2 py-1 font-semibold">{rowTotal}</td>
+                      </tr>
+                    );
+                  })}
                   <tr>
-                    <td className="px-2 py-1 text-muted" colSpan={5}>
-                      {t("products.stockTotal")}
-                    </td>
+                    <td className="px-2 py-1 text-muted">{t("products.stockTotal")}</td>
+                    {sizes.map((size) => (
+                      <td key={size} className="px-2 py-1 font-semibold">
+                        {groupedStock(cells, "size").find((item) => item.label === size)?.stock ?? 0}
+                      </td>
+                    ))}
                     <td className="px-2 py-1 font-display text-base">{totalStock(cells)}</td>
                   </tr>
-                </tfoot>
+                </tbody>
               </table>
             </div>
           ) : (

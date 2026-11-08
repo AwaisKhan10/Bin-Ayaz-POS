@@ -1,6 +1,5 @@
 "use client";
 
-import { useMemo } from "react";
 import { BRAND } from "@/config/brand";
 import { formatMoney } from "@/lib/currency";
 import { formatDate, formatTime } from "@/lib/format";
@@ -9,29 +8,19 @@ import { itemOriginalPrice, itemSellingAmount, saleRefundedTotal } from "@/lib/s
 import { useI18n } from "@/i18n/provider";
 import { useSettingsStore } from "@/store/settings.store";
 import { RECEIPT_POLICY_UR } from "@/lib/receipt-policy";
-import { barcodePngDataUrl } from "@/lib/barcode-svg";
 
 /** Single project-wide 80mm thermal receipt (view / print / download). */
 export function ReceiptDocument({ sale, style = "thermal", id = "invoice-print" }) {
   const { t } = useI18n();
   const settings = useSettingsStore((s) => s.settings);
-  void style;
-
-  const invoiceBarcode = useMemo(
-    () => (sale?.invoiceNumber ? barcodePngDataUrl(sale.invoiceNumber, { height: 42, width: 1.35 }) : ""),
-    [sale?.invoiceNumber]
-  );
-
   if (!sale) return null;
+  void style;
 
   const change = changeDue(sale.grandTotal, sale.cashReceived);
   const currency = settings.currency;
   const showOriginal = sale.showOriginalPrice === true;
   const ink = "#000000";
   const dash = "1px dashed #000000";
-  const leftPad = Math.min(12, Math.max(0, Number(settings.receiptLeftMargin) || 0));
-  const feedMm = Math.min(16, Math.max(4, (Number(settings.receiptFeedLines) || 3) * 2));
-  const padLeftMm = leftPad * 0.9;
 
   return (
     <div
@@ -42,8 +31,7 @@ export function ReceiptDocument({ sale, style = "thermal", id = "invoice-print" 
         width: "72mm",
         maxWidth: "72mm",
         margin: "0 auto",
-        padding: `2mm 2mm ${feedMm}mm`,
-        paddingLeft: `${2 + padLeftMm}mm`,
+        padding: "2mm 2mm 6mm",
         boxSizing: "border-box",
         background: "#ffffff",
         color: ink,
@@ -167,16 +155,6 @@ export function ReceiptDocument({ sale, style = "thermal", id = "invoice-print" 
         ) : null}
       </div>
       <div style={{ borderTop: dash, margin: "3mm 0 0", paddingTop: 6 }} />
-      {invoiceBarcode ? (
-        <div style={{ margin: "2mm 0 3mm", textAlign: "center" }}>
-          <img
-            src={invoiceBarcode}
-            alt={sale.invoiceNumber}
-            style={{ display: "block", margin: "0 auto", width: "62mm", maxWidth: "100%", height: "12mm" }}
-          />
-          <div style={{ fontSize: 10, marginTop: 2, letterSpacing: 0.5 }}>{sale.invoiceNumber}</div>
-        </div>
-      ) : null}
       <div
         dir="rtl"
         style={{

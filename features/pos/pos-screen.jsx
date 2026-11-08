@@ -117,29 +117,19 @@ export function PosScreen() {
       if (lastScanRef.current.code === code && now - lastScanRef.current.at < 900) return;
       lastScanRef.current = { code, at: now };
 
-      const scanned = productService.findByScan(raw) || productService.findByScan(code);
-      const product = scanned?.product;
+      const product = productService.findByArticle(raw) || productService.findByArticle(code);
       if (!product || product.status !== "active") {
         toast.error(`${t("pos.noMatch")} (${String(raw || "").trim() || code})`);
         setQuery("");
         return;
       }
-      let pick = scanned?.variant
-        ? {
-            color: scanned.color,
-            size: scanned.size,
-            stock: Number(scanned.variant.stock) || 0,
-          }
-        : null;
-      if (!pick) {
-        const rows = stockRows(product);
-        if (rows.length > 1) {
-          toast.message(t("quickSale.pickOnQuickSale"));
-          setQuery("");
-          return;
-        }
-        pick = rows[0] || null;
+      const rows = stockRows(product);
+      if (rows.length > 1) {
+        toast.message(t("quickSale.pickOnQuickSale"));
+        setQuery("");
+        return;
       }
+      const pick = rows[0];
       const available = pick ? pick.stock : product.stock;
       if (available <= 0 && !settings.allowNegativeStock) {
         toast.error(t("pos.outOfStock"));
@@ -159,11 +149,7 @@ export function PosScreen() {
       setAddedId(product.id);
       clearTimeout(addedTimer.current);
       addedTimer.current = setTimeout(() => setAddedId(null), 1600);
-      toast.success(
-        pick?.color && pick?.size
-          ? `${t("pos.added")} · ${product.name} · ${pick.color} / ${pick.size}`
-          : `${t("pos.added")} · ${product.name}`
-      );
+      toast.success(`${t("pos.added")} · ${product.name}`);
       setQuery("");
       setScanning(true);
       requestAnimationFrame(() => {
@@ -260,7 +246,7 @@ export function PosScreen() {
                   e.preventDefault();
                   // Use live DOM value — USB scanners type faster than React state updates.
                   const live = String(e.currentTarget.value || "").trim();
-                  addByQuery(live || results[0]?.barcode || results[0]?.articleNumber);
+                  addByQuery(live || results[0]?.articleNumber);
                 }
                 if (e.key === "Escape") setQuery("");
               }}
@@ -310,7 +296,7 @@ export function PosScreen() {
               <article
                 key={p.id}
                 className="card-surface cursor-pointer overflow-hidden p-0 text-start hover:border-brand"
-                onClick={() => addByQuery(p.barcode || p.articleNumber)}
+                onClick={() => addByQuery(p.articleNumber)}
               >
                 <ProductThumb product={p} className="aspect-[4/5] max-h-52 w-full" sizes="280px" />
                 <div className="p-3">
@@ -344,7 +330,7 @@ export function PosScreen() {
                     )}
                     onClick={(event) => {
                       event.stopPropagation();
-                      addByQuery(p.barcode || p.articleNumber);
+                      addByQuery(p.articleNumber);
                     }}
                   >
                     {addedId === p.id ? (
