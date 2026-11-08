@@ -117,19 +117,29 @@ export function PosScreen() {
       if (lastScanRef.current.code === code && now - lastScanRef.current.at < 900) return;
       lastScanRef.current = { code, at: now };
 
-      const product = productService.findByArticle(raw) || productService.findByArticle(code);
+      const scanned = productService.findByScan(raw) || productService.findByScan(code);
+      const product = scanned?.product;
       if (!product || product.status !== "active") {
         toast.error(`${t("pos.noMatch")} (${String(raw || "").trim() || code})`);
         setQuery("");
         return;
       }
-      const rows = stockRows(product);
-      if (rows.length > 1) {
-        toast.message(t("quickSale.pickOnQuickSale"));
-        setQuery("");
-        return;
+      let pick = scanned?.variant
+        ? {
+            color: scanned.color,
+            size: scanned.size,
+            stock: Number(scanned.variant.stock) || 0,
+          }
+        : null;
+      if (!pick) {
+        const rows = stockRows(product);
+        if (rows.length > 1) {
+          toast.message(t("quickSale.pickOnQuickSale"));
+          setQuery("");
+          return;
+        }
+        pick = rows[0] || null;
       }
-      const pick = rows[0];
       const available = pick ? pick.stock : product.stock;
       if (available <= 0 && !settings.allowNegativeStock) {
         toast.error(t("pos.outOfStock"));

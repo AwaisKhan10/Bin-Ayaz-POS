@@ -1,60 +1,91 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Printer, RefreshCw } from "lucide-react";
+import { Printer } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
 import { BarcodeLabelPreview } from "@/components/barcode/label-preview";
 import { useI18n } from "@/i18n/provider";
-import { productService } from "@/services/product.service";
-import { generateProductBarcode, productScanCode } from "@/lib/barcode";
-import { printProductBarcodes } from "@/lib/print-barcode";
+import { printBarcodeLabels } from "@/lib/print-barcode";
 import { BRAND } from "@/config/brand";
-import { splitLabels } from "@/lib/variants";
+import { splitLabels, stockRows, variantKey } from "@/lib/variants";
 import { Select } from "@/components/ui/select";
 
 export function BarcodePrintModal({ product, open, onOpenChange }) {
   const { t } = useI18n();
   const colors = splitLabels(product?.color, product?.colors);
   const sizes = splitLabels(product?.size, product?.sizes);
+  const variants = stockRows(product);
   const [copies, setCopies] = useState("1");
-  const [code, setCode] = useState(() => productScanCode(product));
   const [color, setColor] = useState(() => colors[0] || product?.color || "");
   const [size, setSize] = useState(() => sizes[0] || product?.size || "");
 
+  const activeVariant = useMemo(() => {
+    if (!product) return null;
+    return (
+      variants.find((row) => variantKey(row.color, row.size) === variantKey(color, size)) ||
+      variants[0] ||
+      null
+    );
+  }, [product, variants, color, size]);
+
+  const code = activeVariant?.barcode || product?.barcode || "";
+
+  useEffect(() => {
+    if (!open || !product) return;
+    setColor(colors[0] || product.color || "");
+    setSize(sizes[0] || product.size || "");
+    setCopies("1");
+  }, [open, product?.id]);
+
   if (!product) return null;
 
-  const saveCode = (nextCode) => {
-    const cleaned = String(nextCode || "").trim();
-    if (!cleaned) {
+  const printOne = () => {
+    if (!code) {
       toast.error(t("products.barcodePrintFailed"));
-      return null;
+      return;
     }
-    const saved = productService.update(product.id, { barcode: cleaned });
-    setCode(cleaned);
-    return saved;
-  };
-
-  const generate = () => {
-    const next = generateProductBarcode(product.articleNumber || product.name);
-    saveCode(next);
-    toast.success(`${t("products.barcodeGenerated")}: ${next}`);
-  };
-
-  const print = () => {
-    const saved = saveCode(code || productScanCode(product));
-    if (!saved) return;
-    const ok = printProductBarcodes(saved, {
-      copies: Math.max(1, Math.min(100, Number(copies) || 1)),
-      color,
-      size,
-      barcode: String(code || "").trim(),
-    });
+    const ok = printBarcodeLabels(
+      [
+        {
+          brand: BRAND.shortName,
+          article: activeVariant?.sku || product.articleNumber,
+          barcode: code,
+          color: activeVariant?.color || color,
+          size: activeVariant?.size || size,
+        },
+      ],
+      { copies: Math.max(1, Math.min(100, Number(copies) || 1)) }
+    );
     if (ok) {
       toast.success(t("products.barcodePrinted"));
+      onOpenChange?.(false);
+    } else {
+      toast.error(t("products.barcodePrintFailed"));
+    }
+  };
+
+  const printAll = () => {
+    const rows = variants.filter((row) => row.barcode);
+    if (!rows.length) {
+      toast.error(t("products.barcodePrintFailed"));
+      return;
+    }
+    const entries = rows.map((row) => ({
+      brand: BRAND.shortName,
+      article: row.sku || product.articleNumber,
+      barcode: row.barcode,
+      color: row.color,
+      size: row.size,
+    }));
+    const ok = printBarcodeLabels(entries, {
+      copies: Math.max(1, Math.min(20, Number(copies) || 1)),
+    });
+    if (ok) {
+      toast.success(t("products.barcodePrintedAll"));
       onOpenChange?.(false);
     } else {
       toast.error(t("products.barcodePrintFailed"));
@@ -72,7 +103,7 @@ export function BarcodePrintModal({ product, open, onOpenChange }) {
         <div className="flex justify-center bg-[#f3f3f3] py-4">
           <BarcodeLabelPreview
             brand={BRAND.shortName}
-            article={product.articleNumber}
+            article={activeVariant?.sku || product.articleNumber}
             barcode={code}
             color={color}
             size={size}
@@ -90,7 +121,7 @@ export function BarcodePrintModal({ product, open, onOpenChange }) {
                 ))}
               </Select>
             ) : (
-              <Input value={color} onChange={(e) => setColor(e.target.value)} />
+              <Input value={color} readOnly />
             )}
           </Field>
           <Field label={t("products.size")}>
@@ -103,18 +134,14 @@ export function BarcodePrintModal({ product, open, onOpenChange }) {
                 ))}
               </Select>
             ) : (
-              <Input value={size} onChange={(e) => setSize(e.target.value)} />
+              <Input value={size} readOnly />
             )}
           </Field>
         </div>
 
-        <Field label={`${t("products.barcode")} (${t("products.barcodeManual")})`}>
-          <Input
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            className="font-mono"
-            placeholder={t("products.barcodePlaceholder")}
-          />
+        <Field label={t("products.barcode")}>
+          <Input value={code} readOnly className="font-mono" />
+          <p className="mt-1.5 text-[11px] text-muted">{t("products.variantPrintHint")}</p>
         </Field>
 
         <Field label={t("products.barcodeCopies")}>
@@ -128,14 +155,14 @@ export function BarcodePrintModal({ product, open, onOpenChange }) {
           />
         </Field>
 
-        <p className="text-[11px] text-muted">{t("barcodes.printTip")}</p>
-
         <div className="flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="outline" onClick={generate}>
-            <RefreshCw className="h-4 w-4" />
-            {t("products.generateBarcode")}
-          </Button>
-          <Button type="button" onClick={print}>
+          {variants.length > 1 ? (
+            <Button type="button" variant="outline" onClick={printAll}>
+              <Printer className="h-4 w-4" />
+              {t("products.printAllBarcodes")}
+            </Button>
+          ) : null}
+          <Button type="button" onClick={printOne}>
             <Printer className="h-4 w-4" />
             {t("products.printBarcode")}
           </Button>

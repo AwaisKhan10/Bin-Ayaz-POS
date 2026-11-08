@@ -5,6 +5,7 @@ import { useDataStore } from "@/store/data.store";
 import { stockStatus } from "@/mock/products";
 import { COLLECTIONS, deleteCloudDoc, upsertCloudDoc } from "@/lib/firebase/cloud";
 import { normalizeBarcode } from "@/lib/barcode";
+import { enrichVariantMatrix } from "@/lib/variant-codes";
 
 function pushProduct(product) {
   useDataStore.getState().upsertProduct(product);
@@ -15,10 +16,32 @@ function pushProduct(product) {
 }
 
 function shapeProduct(payload) {
+  const articleNumber = String(payload.articleNumber || "").trim();
+  const colors = Array.isArray(payload.colors) ? payload.colors : [];
+  const sizes = Array.isArray(payload.sizes) ? payload.sizes : [];
+  if (!colors.length || !sizes.length) {
+    return {
+      ...payload,
+      articleNumber,
+      barcode: normalizeBarcode(payload.barcode),
+    };
+  }
+  const variants = enrichVariantMatrix(
+    articleNumber,
+    colors,
+    sizes,
+    Array.isArray(payload.variants) ? payload.variants : []
+  );
   return {
     ...payload,
-    barcode: normalizeBarcode(payload.barcode),
-    articleNumber: String(payload.articleNumber || "").trim(),
+    articleNumber,
+    variants,
+    barcode: normalizeBarcode(variants[0]?.barcode || payload.barcode),
+    colors,
+    sizes,
+    color: colors.join(", "),
+    size: sizes.join(", "),
+    stock: variants.reduce((sum, row) => sum + (Number(row.stock) || 0), 0),
   };
 }
 
@@ -47,12 +70,38 @@ export const productService = {
     return useDataStore.getState().getProductByArticle(query);
   },
 
+  /** Prefer exact variant barcode/sku match (color + size). */
+  findByScan(query) {
+    return useDataStore.getState().findScanMatch(query);
+  },
+
   search(query) {
     return useDataStore.getState().searchProducts(query);
   },
 
   categories() {
     return useDataStore.getState().categories;
+  },
+
+  createCategory(name) {
+    const label = String(name || "").trim();
+    if (!label) return null;
+    const existing = useDataStore.getState().categories.find(
+      (c) => String(c.name || "").toLowerCase() === label.toLowerCase()
+    );
+    if (existing) return existing;
+    const category = {
+      id: uniqueId("cat"),
+      name: label,
+      nameUr: label,
+      color: "#C4A035",
+    };
+    const next = [...useDataStore.getState().categories, category];
+    useDataStore.getState().setCategories(next);
+    void upsertCloudDoc(COLLECTIONS.categories, category.id, category).catch((error) =>
+      console.error("category sync", error)
+    );
+    return category;
   },
 
   create(payload) {
