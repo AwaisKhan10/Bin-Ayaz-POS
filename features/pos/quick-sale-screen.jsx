@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { ConfirmDialog, Modal } from "@/components/ui/modal";
 import { InvoicePreview } from "@/features/pos/invoice-preview";
-import { autoPrintSaleReceipt, printSaleReceipt } from "@/lib/print-invoice";
+import { autoPrintSaleReceipt, prepareDirectPrint, printSaleReceipt } from "@/lib/print-invoice";
 import { useReceiptPrintHotkey } from "@/hooks/use-receipt-print-hotkey";
 import { useI18n } from "@/i18n/provider";
 import { useAuthStore } from "@/store/auth.store";
@@ -318,6 +318,8 @@ export function QuickSaleScreen() {
           : totalsNow.grandTotal
         : 0;
     try {
+      // Link USB printer in this same click (needed for silent print — no Chrome screen).
+      const prepared = await prepareDirectPrint(t);
       const sale = await salesService.complete({
         items: cartItems,
         orderDiscount: state.orderDiscount,
@@ -335,7 +337,7 @@ export function QuickSaleScreen() {
       setPending(null);
       setStep("salesman");
       toast.success(`${t("pos.completed")} · ${sale.invoiceNumber}`);
-      autoPrintSaleReceipt({ sale, t });
+      if (prepared.ok) await autoPrintSaleReceipt({ sale, t });
       setInvoiceSale(sale);
     } catch (error) {
       console.error("complete sale", error);
