@@ -16,6 +16,7 @@ import { useI18n } from "@/i18n/provider";
 import { useUiStore } from "@/store/ui.store";
 import { useSettingsStore } from "@/store/settings.store";
 import { useAuthStore } from "@/store/auth.store";
+import { useDataStore } from "@/store/data.store";
 import { canManageSettings } from "@/lib/permissions";
 import { readAdminCredentials, writeAdminCredentials } from "@/lib/admin-credentials";
 
@@ -118,7 +119,25 @@ export function SettingsScreen() {
                 <Input defaultValue={settings.invoicePrefix} disabled={locked} onBlur={(e) => save({ invoicePrefix: e.target.value })} />
               </Field>
               <Field label={t("settings.nextNumber")}>
-                <Input type="number" defaultValue={settings.nextInvoiceNumber} disabled={locked} onBlur={(e) => save({ nextInvoiceNumber: Number(e.target.value) || 1 })} />
+                <Input
+                  type="number"
+                  defaultValue={settings.nextInvoiceNumber}
+                  disabled={locked}
+                  onBlur={(e) => {
+                    const typed = Number(e.target.value) || 1;
+                    const prefix = String(settings.invoicePrefix || "BA").trim() || "BA";
+                    const sales = useDataStore.getState().sales;
+                    const re = new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-(\\d+)$`, "i");
+                    let maxUsed = 0;
+                    for (const sale of sales) {
+                      const m = String(sale?.invoiceNumber || "").trim().match(re);
+                      if (m) maxUsed = Math.max(maxUsed, Number(m[1]) || 0);
+                    }
+                    const next = Math.max(typed, maxUsed + 1);
+                    e.target.value = String(next);
+                    save({ nextInvoiceNumber: next });
+                  }}
+                />
               </Field>
             </div>
           </div>

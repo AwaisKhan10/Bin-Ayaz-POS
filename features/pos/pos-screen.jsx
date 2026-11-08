@@ -166,7 +166,7 @@ export function PosScreen() {
   useBarcodeBuffer(addByQuery, true);
   useScanAutoSubmit(query, addByQuery, { minLength: 6, idleMs: 160 });
 
-  const complete = useCallback(() => {
+  const complete = useCallback(async () => {
     const state = useCartStore.getState();
     const cartItems = state.items;
     const totalsNow = cartTotals(cartItems, state.orderDiscount, settings.taxPercent);
@@ -186,19 +186,24 @@ export function PosScreen() {
           ? typedCash
           : totalsNow.grandTotal
         : 0;
-    const sale = salesService.complete({
-      items: cartItems,
-      orderDiscount: state.orderDiscount,
-      paymentMethod: state.paymentMethod,
-      cashReceived,
-      salesmanId: state.salesmanId,
-      taxPercent: settings.taxPercent,
-      showOriginalPrice,
-    });
-    useCartStore.getState().clearCart();
-    useCartStore.getState().setLastCompleted(sale.id);
-    toast.success(`${t("pos.completed")} · ${sale.invoiceNumber}`);
-    setInvoiceSale(sale);
+    try {
+      const sale = await salesService.complete({
+        items: cartItems,
+        orderDiscount: state.orderDiscount,
+        paymentMethod: state.paymentMethod,
+        cashReceived,
+        salesmanId: state.salesmanId,
+        taxPercent: settings.taxPercent,
+        showOriginalPrice,
+      });
+      useCartStore.getState().clearCart();
+      useCartStore.getState().setLastCompleted(sale.id);
+      toast.success(`${t("pos.completed")} · ${sale.invoiceNumber}`);
+      setInvoiceSale(sale);
+    } catch (error) {
+      console.error("complete sale", error);
+      toast.error(t("pos.completeFailed"));
+    }
   }, [settings.taxPercent, showOriginalPrice, t]);
 
   useEffect(() => {

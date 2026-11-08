@@ -56,6 +56,20 @@ export function ReceiptDocument({ sale, style = "thermal", id = "invoice-print" 
       ) : null}
       <p style={{ margin: "2px 0 0", textAlign: "center", fontSize: 10 }}>{BRAND.address}</p>
       <p style={{ margin: "1px 0 0", textAlign: "center", fontSize: 10 }}>{BRAND.phone}</p>
+      {(BRAND.contacts || []).length ? (
+        <div style={{ marginTop: 4, textAlign: "center" }}>
+          {(BRAND.contacts || []).map((contact) => (
+            <p
+              key={`${contact.name}-${contact.phone}`}
+              style={{ margin: "1px 0", fontSize: 11, fontWeight: 700, letterSpacing: 0.2 }}
+            >
+              {contact.name}
+              <span style={{ fontWeight: 400 }}> · </span>
+              {contact.phone}
+            </p>
+          ))}
+        </div>
+      ) : null}
       <div style={{ borderTop: dash, margin: "3mm 0" }} />
       <p style={{ margin: "0 0 2px" }}>
         {t("invoice.number")}: <strong>{sale.invoiceNumber}</strong>

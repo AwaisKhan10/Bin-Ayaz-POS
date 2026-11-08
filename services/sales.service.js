@@ -6,11 +6,114 @@ import { useAuthStore } from "@/store/auth.store";
 import { useDataStore } from "@/store/data.store";
 import { useSettingsStore } from "@/store/settings.store";
 import { useUiStore } from "@/store/ui.store";
-import { COLLECTIONS, deleteCloudDoc, upsertCloudDoc } from "@/lib/firebase/cloud";
+import { allocateNextInvoiceNumber, COLLECTIONS, deleteCloudDoc, upsertCloudDoc } from "@/lib/firebase/cloud";
 import { canDeleteSale } from "@/lib/permissions";
 
 function pad(n) {
   return String(n).padStart(5, "0");
+}
+
+function escapeRegExp(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Highest numeric sequence already used for this prefix (e.g. BA-00042 → 42). */
+function maxInvoiceSequence(prefix, sales) {
+  const re = new RegExp(`^${escapeRegExp(prefix)}-(\\d+)$`, "i");
+  let max = 0;
+  for (const sale of sales ?? []) {
+    const match = String(sale?.invoiceNumber || "").trim().match(re);
+    if (match) max = Math.max(max, Number(match[1]) || 0);
+  }
+  return max;
+}
+
+function usedInvoiceNumbers(sales) {
+  return new Set(
+    (sales ?? [])
+      .map((sale) => String(sale?.invoiceNumber || "").trim().toLowerCase())
+      .filter(Boolean)
+  );
+}
+
+/** Local unique allocate when cloud transaction is unavailable. */
+function allocateInvoiceLocally() {
+  const settings = useSettingsStore.getState().settings;
+  const sales = useDataStore.getState().sales;
+  const prefix = String(settings.invoicePrefix || "BA").trim() || "BA";
+  const used = usedInvoiceNumbers(sales);
+  let next = Math.max(Number(settings.nextInvoiceNumber) || 1, maxInvoiceSequence(prefix, sales) + 1);
+  let invoiceNumber = `${prefix}-${pad(next)}`;
+  while (used.has(invoiceNumber.toLowerCase())) {
+    next += 1;
+    invoiceNumber = `${prefix}-${pad(next)}`;
+  }
+  pushSettings({ nextInvoiceNumber: next + 1, invoicePrefix: prefix });
+  return invoiceNumber;
+}
+
+async function reserveInvoiceNumber() {
+  const settings = useSettingsStore.getState().settings;
+  const sales = useDataStore.getState().sales;
+  const prefix = String(settings.invoicePrefix || "BA").trim() || "BA";
+  const floor = Math.max(Number(settings.nextInvoiceNumber) || 1, maxInvoiceSequence(prefix, sales) + 1);
+  const used = usedInvoiceNumbers(sales);
+
+  try {
+    const allocated = await allocateNextInvoiceNumber({ prefix, floor });
+    if (allocated?.invoiceNumber) {
+      let next = Number(String(allocated.invoiceNumber).split("-").pop()) || floor;
+      let invoiceNumber = allocated.invoiceNumber;
+      const allocatedPrefix = String(allocated.invoicePrefix || prefix).trim() || prefix;
+      while (used.has(invoiceNumber.toLowerCase())) {
+        next += 1;
+        invoiceNumber = `${allocatedPrefix}-${pad(next)}`;
+      }
+      useSettingsStore.getState().updateSettings({
+        nextInvoiceNumber: Math.max(Number(allocated.nextInvoiceNumber) || next + 1, next + 1),
+        invoicePrefix: allocatedPrefix,
+      });
+      if (invoiceNumber !== allocated.invoiceNumber) {
+        void upsertCloudDoc(COLLECTIONS.settings, "app", {
+          ...useSettingsStore.getState().settings,
+          nextInvoiceNumber: next + 1,
+          invoicePrefix: allocatedPrefix,
+        }).catch((error) => console.error("settings sync", error));
+      }
+      return invoiceNumber;
+    }
+  } catch (error) {
+    console.warn("invoice allocate cloud fallback", error);
+  }
+  return allocateInvoiceLocally();
+}
+
+function saleMatchesQuery(sale, query) {
+  const q = String(query || "").trim().toLowerCase();
+  if (!q) return true;
+  const invoice = String(sale.invoiceNumber || "").toLowerCase();
+  const seq = invoice.split("-").pop() || "";
+  const looksLikeInvoice =
+    q.includes("-") || /^\d+$/.test(q) || /^[a-z]+\-\d+$/i.test(q);
+
+  // Invoice searches only match the invoice field (not product/article rows).
+  if (looksLikeInvoice) {
+    if (invoice === q || invoice.includes(q)) return true;
+    if (/^\d+$/.test(q)) {
+      return seq === q || seq.replace(/^0+/, "") === q.replace(/^0+/, "");
+    }
+    return false;
+  }
+
+  if (invoice.includes(q)) return true;
+  const people = [sale.cashier?.name, sale.salesman?.name, sale.salesmanCode, sale.salesman?.code]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+  if (people.includes(q)) return true;
+  return (sale.items ?? []).some((item) =>
+    [item.name, item.articleNumber].join(" ").toLowerCase().includes(q)
+  );
 }
 
 function pushSale(sale) {
@@ -66,22 +169,7 @@ export const salesService = {
       const end = new Date(to).getTime();
       items = items.filter((s) => new Date(s.createdAt).getTime() <= end);
     }
-    if (query) {
-      const q = query.toLowerCase();
-      items = items.filter((s) =>
-        [
-          s.invoiceNumber,
-          s.cashier?.name,
-          s.salesman?.name,
-          s.salesmanCode,
-          s.salesman?.code,
-          ...(s.items ?? []).flatMap((item) => [item.name, item.articleNumber]),
-        ]
-          .join(" ")
-          .toLowerCase()
-          .includes(q)
-      );
-    }
+    if (query) items = items.filter((s) => saleMatchesQuery(s, query));
     return items;
   },
 
@@ -91,11 +179,11 @@ export const salesService = {
     return sale ? store.enrichSale(sale) : null;
   },
 
-  complete({ items, orderDiscount, paymentMethod, cashReceived, salesmanId, taxPercent, showOriginalPrice, billTotal }) {
+  async complete({ items, orderDiscount, paymentMethod, cashReceived, salesmanId, taxPercent, showOriginalPrice, billTotal }) {
     const settings = useSettingsStore.getState().settings;
     const cashier = useAuthStore.getState().user;
     const salesman = useDataStore.getState().users.find((u) => u.id === salesmanId) ?? null;
-    const invoiceNumber = `${settings.invoicePrefix}-${pad(settings.nextInvoiceNumber)}`;
+    const invoiceNumber = await reserveInvoiceNumber();
     const sale = {
       id: uniqueId("sale"),
       invoiceNumber,
@@ -133,9 +221,6 @@ export const salesService = {
     useDataStore.getState().reduceStockForSale(sale.items);
     pushSale(sale);
     pushProducts([...new Set(sale.items.map((item) => item.productId).filter(Boolean))]);
-    pushSettings({
-      nextInvoiceNumber: settings.nextInvoiceNumber + 1,
-    });
     const totals = applyBillTotal(
       cartTotals(sale.items, sale.orderDiscount, sale.taxPercent),
       sale.billTotal,

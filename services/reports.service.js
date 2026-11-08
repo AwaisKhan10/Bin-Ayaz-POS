@@ -246,10 +246,22 @@ export const reportsService = {
             refundAmount: Number(item.refundAmount) || 0,
           };
           if (q) {
-            const hay = [row.name, row.articleNumber, row.invoiceNumber, row.reason, row.cashier, row.salesman]
-              .join(" ")
-              .toLowerCase();
-            if (!hay.includes(q)) continue;
+            const invoice = String(row.invoiceNumber || "").toLowerCase();
+            const looksLikeInvoice = q.includes("-") || /^\d+$/.test(q);
+            if (looksLikeInvoice) {
+              const seq = invoice.split("-").pop() || "";
+              const hit =
+                invoice === q ||
+                invoice.includes(q) ||
+                (/^\d+$/.test(q) &&
+                  (seq === q || seq.replace(/^0+/, "") === q.replace(/^0+/, "")));
+              if (!hit) continue;
+            } else {
+              const hay = [row.name, row.articleNumber, row.invoiceNumber, row.reason, row.cashier, row.salesman]
+                .join(" ")
+                .toLowerCase();
+              if (!hay.includes(q)) continue;
+            }
           }
           lines.push(row);
         }

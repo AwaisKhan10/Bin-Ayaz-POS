@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { Download, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ReceiptDocument } from "@/features/pos/receipt-document";
@@ -13,8 +14,6 @@ export { ReceiptDocument } from "@/features/pos/receipt-document";
 export function InvoicePreview({ sale, onPrint }) {
   const { t } = useI18n();
   const { busy, downloadPdf, downloadPng } = useReceiptDownload();
-  if (!sale) return null;
-  const visibleNode = () => document.getElementById("invoice-print");
 
   const handlePrint = () => {
     if (onPrint) {
@@ -23,6 +22,24 @@ export function InvoicePreview({ sale, onPrint }) {
     }
     printSaleReceipt({ sale, t });
   };
+
+  // Ctrl/Cmd+P while invoice is open → same one-click print (not the whole page).
+  useEffect(() => {
+    if (!sale) return undefined;
+    const onKey = (event) => {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      if (String(event.key || "").toLowerCase() !== "p") return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (onPrint) onPrint();
+      else printSaleReceipt({ sale, t });
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [sale, onPrint, t]);
+
+  if (!sale) return null;
+  const visibleNode = () => document.getElementById("invoice-print");
 
   return (
     <div>
