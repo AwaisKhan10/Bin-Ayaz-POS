@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Barcode, Printer, RefreshCw, Search } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
@@ -24,6 +24,7 @@ import { formatMoney } from "@/lib/currency";
 import { useSettingsStore } from "@/store/settings.store";
 import { splitLabels } from "@/lib/variants";
 import { cn } from "@/lib/utils";
+import { useBarcodeBuffer } from "@/hooks/use-barcode";
 
 const SETUP_KEY = "bin-ayaz.barcode-printer-setup-v5";
 
@@ -41,6 +42,11 @@ export function BarcodesScreen() {
   const [barcode, setBarcode] = useState("");
   const [copies, setCopies] = useState("1");
   const [showSetup, setShowSetup] = useState(false);
+  const [restoreMode, setRestoreMode] = useState(false);
+  const [restoreCount, setRestoreCount] = useState(0);
+  const [bulkText, setBulkText] = useState("");
+  const selectedIdRef = useRef("");
+  const restoreModeRef = useRef(false);
 
   useEffect(() => {
     try {
@@ -49,6 +55,14 @@ export function BarcodesScreen() {
       setShowSetup(true);
     }
   }, []);
+
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
+
+  useEffect(() => {
+    restoreModeRef.current = restoreMode;
+  }, [restoreMode]);
 
   const hideSetup = () => {
     try {
@@ -74,11 +88,99 @@ export function BarcodesScreen() {
 
   const pickProduct = (product) => {
     setSelectedId(product.id);
+    selectedIdRef.current = product.id;
     const nextColors = splitLabels(product.color, product.colors);
     const nextSizes = splitLabels(product.size, product.sizes);
     setColor(nextColors[0] || product.color || "");
     setSize(nextSizes[0] || product.size || "");
     setBarcode(productScanCode(product));
+  };
+
+  const applyRestoredBarcode = useCallback(
+    (product, code) => {
+      const cleaned = String(code || "").trim();
+      if (!product?.id || !cleaned) return false;
+      productService.update(product.id, { barcode: cleaned });
+      if (product.id === selectedIdRef.current) setBarcode(cleaned);
+      setRestoreCount((n) => n + 1);
+      toast.success(`${t("barcodes.restored")}: ${product.articleNumber} → ${cleaned}`);
+      setSelectedId("");
+      selectedIdRef.current = "";
+      setQuery("");
+      setBarcode("");
+      return true;
+    },
+    [t]
+  );
+
+  const onRestoreScan = useCallback(
+    (raw) => {
+      if (!restoreModeRef.current) return;
+      const code = String(raw || "").trim();
+      if (!code) return;
+
+      const currentId = selectedIdRef.current;
+      if (currentId) {
+        const product = useDataStore.getState().products.find((p) => p.id === currentId);
+        if (product) {
+          applyRestoredBarcode(product, code);
+          return;
+        }
+      }
+
+      const byArticle = productService.findByArticle(code);
+      if (byArticle) {
+        setSelectedId(byArticle.id);
+        selectedIdRef.current = byArticle.id;
+        const nextColors = splitLabels(byArticle.color, byArticle.colors);
+        const nextSizes = splitLabels(byArticle.size, byArticle.sizes);
+        setColor(nextColors[0] || byArticle.color || "");
+        setSize(nextSizes[0] || byArticle.size || "");
+        setBarcode(productScanCode(byArticle));
+        toast.message(`${t("barcodes.restoreScanLabel")}: ${byArticle.articleNumber}`);
+        return;
+      }
+
+      toast.error(`${t("pos.noMatch")} (${code})`);
+    },
+    [applyRestoredBarcode, t]
+  );
+
+  useBarcodeBuffer(onRestoreScan, restoreMode && allowed);
+
+  const applyBulkRestore = () => {
+    const lines = String(bulkText || "")
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    if (!lines.length) {
+      toast.error(t("barcodes.bulkEmpty"));
+      return;
+    }
+    let ok = 0;
+    let miss = 0;
+    for (const line of lines) {
+      const parts = line.split(/[,;\t|]/).map((p) => p.trim()).filter(Boolean);
+      if (parts.length < 2) {
+        miss += 1;
+        continue;
+      }
+      const [article, code] = parts;
+      const product =
+        productService.findByArticle(article) ||
+        useDataStore.getState().products.find(
+          (p) => String(p.articleNumber || "").trim().toLowerCase() === article.toLowerCase()
+        );
+      if (!product || !code) {
+        miss += 1;
+        continue;
+      }
+      productService.update(product.id, { barcode: code });
+      ok += 1;
+    }
+    setRestoreCount((n) => n + ok);
+    toast.success(`${t("barcodes.bulkDone")}: ${ok}${miss ? ` · miss ${miss}` : ""}`);
+    if (ok) setBulkText("");
   };
 
   const generate = () => {
@@ -148,6 +250,48 @@ export function BarcodesScreen() {
   return (
     <div>
       <PageHeader title={t("barcodes.title")} subtitle={t("barcodes.subtitle")} />
+
+      <Card className="mb-4 border-emerald-200 bg-emerald-50 p-4 text-sm dark:border-emerald-900/40 dark:bg-emerald-950/20">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="font-medium">{t("barcodes.restoreTitle")}</p>
+            <p className="mt-1 text-muted">{t("barcodes.restoreBody")}</p>
+            {restoreCount ? (
+              <p className="mt-2 font-mono text-xs text-emerald-800 dark:text-emerald-300">
+                {t("barcodes.restoreProgress")}: {restoreCount}
+              </p>
+            ) : null}
+          </div>
+          <Button
+            type="button"
+            variant={restoreMode ? "primary" : "outline"}
+            onClick={() => setRestoreMode((v) => !v)}
+          >
+            {restoreMode ? t("barcodes.restoreOn") : t("barcodes.restoreStart")}
+          </Button>
+        </div>
+        {restoreMode ? (
+          <div className="mt-3 space-y-3">
+            <p className="rounded-md bg-white/70 px-3 py-2 text-[13px] leading-snug dark:bg-black/20">
+              {selected
+                ? `${t("barcodes.restoreScanLabel")} → ${selected.articleNumber}`
+                : t("barcodes.restoreScanArticle")}
+            </p>
+            <Field label={t("barcodes.bulkTitle")}>
+              <textarea
+                className="min-h-[96px] w-full rounded-[10px] border border-border bg-background px-3 py-2 font-mono text-xs outline-none focus:border-brand"
+                value={bulkText}
+                onChange={(e) => setBulkText(e.target.value)}
+                placeholder={t("barcodes.bulkPlaceholder")}
+                data-no-scan="true"
+              />
+            </Field>
+            <Button type="button" variant="outline" size="sm" onClick={applyBulkRestore}>
+              {t("barcodes.bulkApply")}
+            </Button>
+          </div>
+        ) : null}
+      </Card>
 
       {showSetup ? (
         <Card className="mb-4 border-amber-200 bg-amber-50 p-4 text-sm dark:border-amber-900/50 dark:bg-amber-950/30">
