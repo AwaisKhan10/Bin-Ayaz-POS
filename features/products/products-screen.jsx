@@ -21,11 +21,12 @@ import { useAuthStore } from "@/store/auth.store";
 import { useDataStore } from "@/store/data.store";
 import { useSettingsStore } from "@/store/settings.store";
 import { productService } from "@/services/product.service";
-import { canManageProducts, canViewCostPrice } from "@/lib/permissions";
+import { canManageProducts, canViewCostPrice, canViewProfit } from "@/lib/permissions";
 import { formatMoney } from "@/lib/currency";
 import { productPath } from "@/constants/routes";
 import { productScanCode } from "@/lib/barcode";
 import { groupedStock, stockRows } from "@/lib/variants";
+import { cn } from "@/lib/utils";
 
 function StockBreakdown({ product, axis }) {
   const rows = stockRows(product);
@@ -57,6 +58,7 @@ export function ProductsScreen() {
   const [barcodeProduct, setBarcodeProduct] = useState(null);
   const allowed = canManageProducts(role);
   const showCost = canViewCostPrice(role);
+  const showProfit = canViewProfit(role);
 
   const filtered = useMemo(() => {
     void products;
@@ -145,7 +147,14 @@ export function ProductsScreen() {
                 <StockBreakdown product={p} axis="size" />
               </Td>
               {showCost ? <Td>{formatMoney(p.costPrice, currency)}</Td> : null}
-              <Td>{formatMoney(p.salePrice, currency)}</Td>
+              <Td
+                className={cn(
+                  showProfit && p.salePrice - p.costPrice > 0 && "text-success font-medium",
+                  showProfit && p.salePrice - p.costPrice < 0 && "text-error font-medium"
+                )}
+              >
+                {formatMoney(p.salePrice, currency)}
+              </Td>
               <Td>{p.stock}</Td>
               <Td>
                 <Badge tone={p.status === "active" ? "success" : "muted"}>

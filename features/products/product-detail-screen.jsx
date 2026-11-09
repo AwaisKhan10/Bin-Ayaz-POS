@@ -337,7 +337,15 @@ export function ProductDetailScreen() {
 
           <div className="rounded-[14px] border border-border bg-surface p-4">
             <p className="text-[11px] uppercase tracking-[0.16em] text-muted">{t("products.sale")}</p>
-            <p className="mt-1 font-display text-4xl tracking-wide">{formatMoney(product.salePrice, currency)}</p>
+            <p
+              className={cn(
+                "mt-1 font-display text-4xl tracking-wide",
+                showProfit && margin > 0 ? "text-success" : null,
+                showProfit && margin < 0 ? "text-error" : null
+              )}
+            >
+              {formatMoney(product.salePrice, currency)}
+            </p>
             <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-secondary">
               {showCost ? (
                 <span>
@@ -345,7 +353,7 @@ export function ProductDetailScreen() {
                 </span>
               ) : null}
               {showProfit ? (
-                <span>
+                <span className={margin > 0 ? "text-success" : margin < 0 ? "text-error" : undefined}>
                   {t("products.margin")}: {formatMoney(margin, currency)} ({marginPct}%)
                 </span>
               ) : null}

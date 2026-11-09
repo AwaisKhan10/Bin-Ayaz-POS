@@ -393,6 +393,11 @@ export const en = {
   sales: {
     title: "Sales",
     subtitle: "Every completed ticket.",
+    scanHint: "Scan the barcode on a printed receipt — that sale opens for return (or view).",
+    searchInvoice: "Search or scan invoice…",
+    invoiceNotFound: "No sale found for this invoice",
+    scanOpenedReturn: "Invoice scanned — return ready",
+    scanOpenedView: "Invoice scanned — sale opened",
     invoice: "Invoice",
     date: "Date",
     time: "Time",

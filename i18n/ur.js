@@ -393,6 +393,11 @@ export const ur = {
   sales: {
     title: "سیلز",
     subtitle: "ہر مکمل شدہ ٹکٹ۔",
+    scanHint: "پرنٹ شدہ رسید کا بارکوڈ اسکین کریں — وہ سیل return (یا view) کے لیے کھل جائے گی۔",
+    searchInvoice: "انوائس تلاش یا اسکین…",
+    invoiceNotFound: "اس انوائس کی کوئی سیل نہیں ملی",
+    scanOpenedReturn: "انوائس اسکین — واپسی تیار",
+    scanOpenedView: "انوائس اسکین — سیل کھل گئی",
     invoice: "انوائس",
     date: "تاریخ",
     time: "وقت",

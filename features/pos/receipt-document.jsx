@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import { BRAND } from "@/config/brand";
 import { formatMoney } from "@/lib/currency";
 import { formatDate, formatTime } from "@/lib/format";
@@ -8,13 +9,20 @@ import { itemOriginalPrice, itemSellingAmount, saleRefundedTotal } from "@/lib/s
 import { useI18n } from "@/i18n/provider";
 import { useSettingsStore } from "@/store/settings.store";
 import { RECEIPT_POLICY_UR } from "@/lib/receipt-policy";
+import { barcodePngDataUrl } from "@/lib/barcode-svg";
 
 /** Single project-wide 80mm thermal receipt (view / print / download). */
 export function ReceiptDocument({ sale, style = "thermal", id = "invoice-print" }) {
   const { t } = useI18n();
   const settings = useSettingsStore((s) => s.settings);
-  if (!sale) return null;
   void style;
+
+  const invoiceBarcode = useMemo(
+    () => (sale?.invoiceNumber ? barcodePngDataUrl(sale.invoiceNumber, { height: 42, width: 1.35 }) : ""),
+    [sale?.invoiceNumber]
+  );
+
+  if (!sale) return null;
 
   const change = changeDue(sale.grandTotal, sale.cashReceived);
   const currency = settings.currency;
@@ -155,6 +163,16 @@ export function ReceiptDocument({ sale, style = "thermal", id = "invoice-print" 
         ) : null}
       </div>
       <div style={{ borderTop: dash, margin: "3mm 0 0", paddingTop: 6 }} />
+      {invoiceBarcode ? (
+        <div style={{ margin: "2mm 0 3mm", textAlign: "center" }}>
+          <img
+            src={invoiceBarcode}
+            alt={sale.invoiceNumber}
+            style={{ display: "block", margin: "0 auto", width: "62mm", maxWidth: "100%", height: "12mm" }}
+          />
+          <div style={{ fontSize: 10, marginTop: 2, letterSpacing: 0.5 }}>{sale.invoiceNumber}</div>
+        </div>
+      ) : null}
       <div
         dir="rtl"
         style={{
