@@ -164,6 +164,17 @@ export const useDataStore = create(
       setSales: (sales) => set({ sales: Array.isArray(sales) ? sales : [] }),
       setCategories: (categories) => set({ categories: Array.isArray(categories) ? categories : [] }),
 
+      upsertCategory: (category) => {
+        set((state) => {
+          const exists = state.categories.some((c) => c.id === category.id);
+          return {
+            categories: exists
+              ? state.categories.map((c) => (c.id === category.id ? { ...c, ...category } : c))
+              : [...state.categories, { ...category }],
+          };
+        });
+      },
+
       getProductByArticle: (query) => {
         const candidates = barcodeCandidates(query);
         if (!candidates.length) return null;

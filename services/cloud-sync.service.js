@@ -132,6 +132,12 @@ export const cloudSyncService = {
     return product;
   },
 
+  async saveCategory(category) {
+    useDataStore.getState().upsertCategory(category);
+    await upsertCloudDoc(COLLECTIONS.categories, category.id, category);
+    return category;
+  },
+
   async removeProduct(id) {
     useDataStore.getState().removeProduct(id);
     const { deleteCloudDoc } = await import("@/lib/firebase/cloud");

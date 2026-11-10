@@ -15,6 +15,7 @@ import { useI18n } from "@/i18n/provider";
 import { useAuthStore } from "@/store/auth.store";
 import { useDataStore } from "@/store/data.store";
 import { productService } from "@/services/product.service";
+import { categoryService } from "@/services/category.service";
 import { productSchema } from "@/schemas/forms";
 import { canViewCostPrice } from "@/lib/permissions";
 import { generateProductBarcode } from "@/lib/barcode";
@@ -157,6 +158,7 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
   const imageColorRef = useRef("");
   const [colorError, setColorError] = useState("");
   const [sizeError, setSizeError] = useState("");
+  const [categoryDraft, setCategoryDraft] = useState("");
   const [existingId, setExistingId] = useState(null);
   const form = useForm({
     resolver: zodResolver(productSchema),
@@ -228,10 +230,12 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
       setColorImages([]);
       setColorError("");
       setSizeError("");
+      setCategoryDraft("");
       setExistingId(null);
       return;
     }
     setExistingId(null);
+    setCategoryDraft("");
     const current = productService.get(editing);
     if (!current) {
       form.reset(empty);
@@ -446,6 +450,36 @@ export function ProductFormModal({ editing, onClose, onSaved }) {
               </option>
             ))}
           </Select>
+          <div className="mt-2 flex gap-2">
+            <Input
+              value={categoryDraft}
+              placeholder={t("products.categoryPlaceholder")}
+              onChange={(event) => setCategoryDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter") return;
+                event.preventDefault();
+                const created = categoryService.create(categoryDraft);
+                if (!created) return;
+                form.setValue("categoryId", created.id, { shouldValidate: true });
+                setCategoryDraft("");
+                toast.success(`${t("products.categoryAdded")} · ${created.name}`);
+              }}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                const created = categoryService.create(categoryDraft);
+                if (!created) return;
+                form.setValue("categoryId", created.id, { shouldValidate: true });
+                setCategoryDraft("");
+                toast.success(`${t("products.categoryAdded")} · ${created.name}`);
+              }}
+            >
+              {t("products.addValue")}
+            </Button>
+          </div>
+          <p className="mt-1.5 text-[11px] text-muted">{t("products.categoryHint")}</p>
         </Field>
         <Field label={t("products.status")}>
           <Select {...form.register("status")}>
