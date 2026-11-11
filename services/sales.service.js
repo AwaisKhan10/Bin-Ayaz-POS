@@ -173,6 +173,9 @@ function pushSettings(patch) {
   );
 }
 
+/** Prevents double-submit while invoice allocate / stock write is in flight. */
+let completeInFlight = false;
+
 export const salesService = {
   list({
     query = "",
@@ -228,75 +231,92 @@ export const salesService = {
   },
 
   async complete({ items, orderDiscount, paymentMethod, cashReceived, salesmanId, taxPercent, showOriginalPrice, billTotal }) {
-    const settings = useSettingsStore.getState().settings;
-    const cashier = useAuthStore.getState().user;
-    const salesman = useDataStore.getState().users.find((u) => u.id === salesmanId) ?? null;
-    const invoiceNumber = await reserveInvoiceNumber();
-    const sale = {
-      id: uniqueId("sale"),
-      invoiceNumber,
-      createdAt: new Date().toISOString(),
-      cashierId: cashier?.id,
-      cashierName: cashier?.name ?? "",
-      salesmanId: salesmanId || null,
-      salesmanName: salesman?.name ?? "",
-      salesmanCode: salesman?.code ?? "",
-      paymentMethod,
-      status: "completed",
-      taxPercent: taxPercent ?? settings.taxPercent,
-      orderDiscount,
-      cashReceived: paymentMethod === "cash" ? Number(cashReceived) || 0 : 0,
-      showOriginalPrice: Boolean(showOriginalPrice),
-      ...(billTotal !== undefined && billTotal !== null && String(billTotal).trim() !== "" && Number.isFinite(Number(billTotal))
-        ? { billTotal: roundMoney(Math.max(0, Number(billTotal))) }
-        : {}),
-      returns: [],
-      items: items.map((i) => ({
-        productId: i.productId,
-        name: i.name,
-        articleNumber: i.articleNumber,
-        color: i.color,
-        size: i.size,
-        originalPrice: i.originalPrice ?? i.unitPrice,
-        unitPrice: i.unitPrice,
-        costPrice: i.costPrice,
-        quantity: i.quantity,
-        discount: i.discount,
-        image: i.image || "",
-        returnedQty: 0,
-      })),
-    };
-    useDataStore.getState().reduceStockForSale(sale.items);
-    pushSale(sale);
-    pushProducts([...new Set(sale.items.map((item) => item.productId).filter(Boolean))]);
-    const totals = applyBillTotal(
-      cartTotals(sale.items, sale.orderDiscount, sale.taxPercent),
-      sale.billTotal,
-      sale.taxPercent
-    );
-    useDataStore.getState().logActivity({
-      userId: cashier?.id,
-      action: "sale_created",
-      description: `Sale ${invoiceNumber} completed for ${Math.round(totals.grandTotal)} · cashier ${cashier?.name ?? "-"} · salesman ${salesman?.name ?? "-"}.`,
-    });
-    const discountUsed = totals.totalDiscount > 0 || sale.items.some((item) => (item.originalPrice ?? item.unitPrice) !== item.unitPrice);
-    if (discountUsed) {
+    if (completeInFlight) {
+      const err = new Error("sale_complete_in_flight");
+      err.code = "sale_complete_in_flight";
+      throw err;
+    }
+    const lineItems = Array.isArray(items) ? items : [];
+    if (!lineItems.length) {
+      const err = new Error("sale_need_items");
+      err.code = "sale_need_items";
+      throw err;
+    }
+
+    completeInFlight = true;
+    try {
+      const settings = useSettingsStore.getState().settings;
+      const cashier = useAuthStore.getState().user;
+      const salesman = useDataStore.getState().users.find((u) => u.id === salesmanId) ?? null;
+      const invoiceNumber = await reserveInvoiceNumber();
+      const sale = {
+        id: uniqueId("sale"),
+        invoiceNumber,
+        createdAt: new Date().toISOString(),
+        cashierId: cashier?.id,
+        cashierName: cashier?.name ?? "",
+        salesmanId: salesmanId || null,
+        salesmanName: salesman?.name ?? "",
+        salesmanCode: salesman?.code ?? "",
+        paymentMethod,
+        status: "completed",
+        taxPercent: taxPercent ?? settings.taxPercent,
+        orderDiscount,
+        cashReceived: paymentMethod === "cash" ? Number(cashReceived) || 0 : 0,
+        showOriginalPrice: Boolean(showOriginalPrice),
+        ...(billTotal !== undefined && billTotal !== null && String(billTotal).trim() !== "" && Number.isFinite(Number(billTotal))
+          ? { billTotal: roundMoney(Math.max(0, Number(billTotal))) }
+          : {}),
+        returns: [],
+        items: lineItems.map((i) => ({
+          productId: i.productId,
+          name: i.name,
+          articleNumber: i.articleNumber,
+          color: i.color,
+          size: i.size,
+          originalPrice: i.originalPrice ?? i.unitPrice,
+          unitPrice: i.unitPrice,
+          costPrice: i.costPrice,
+          quantity: i.quantity,
+          discount: i.discount,
+          image: i.image || "",
+          returnedQty: 0,
+        })),
+      };
+      useDataStore.getState().reduceStockForSale(sale.items);
+      pushSale(sale);
+      pushProducts([...new Set(sale.items.map((item) => item.productId).filter(Boolean))]);
+      const totals = applyBillTotal(
+        cartTotals(sale.items, sale.orderDiscount, sale.taxPercent),
+        sale.billTotal,
+        sale.taxPercent
+      );
       useDataStore.getState().logActivity({
         userId: cashier?.id,
-        action: "discount_applied",
-        description: `Price adjustment of ${Math.round(totals.totalDiscount || (saleOriginalDiff(sale.items, totals)))} applied on ${invoiceNumber}.`,
+        action: "sale_created",
+        description: `Sale ${invoiceNumber} completed for ${Math.round(totals.grandTotal)} · cashier ${cashier?.name ?? "-"} · salesman ${salesman?.name ?? "-"}.`,
       });
+      const discountUsed = totals.totalDiscount > 0 || sale.items.some((item) => (item.originalPrice ?? item.unitPrice) !== item.unitPrice);
+      if (discountUsed) {
+        useDataStore.getState().logActivity({
+          userId: cashier?.id,
+          action: "discount_applied",
+          description: `Price adjustment of ${Math.round(totals.totalDiscount || (saleOriginalDiff(sale.items, totals)))} applied on ${invoiceNumber}.`,
+        });
+      }
+      const completed = useDataStore.getState().enrichSale(sale);
+      useUiStore.getState().addNotification({
+        title: `Receipt ready: ${invoiceNumber}`,
+        body: "Sale completed. Print or download the receipt.",
+        details: `Invoice ${invoiceNumber} is ready. Open it to print a copy or download a PDF for the customer.`,
+        type: "sale",
+        saleId: sale.id,
+        href: `/sales?sale=${sale.id}`,
+      });
+      return completed;
+    } finally {
+      completeInFlight = false;
     }
-    const completed = useDataStore.getState().enrichSale(sale);
-    useUiStore.getState().addNotification({
-      title: `Receipt ready: ${invoiceNumber}`,
-      body: "Sale completed. Print or download the receipt.",
-      details: `Invoice ${invoiceNumber} is ready. Open it to print a copy or download a PDF for the customer.`,
-      type: "sale",
-      saleId: sale.id,
-      href: `/sales?sale=${sale.id}`,
-    });
-    return completed;
   },
 
   returnSale(saleId, lines, { reason } = {}) {

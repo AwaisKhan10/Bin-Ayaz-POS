@@ -57,6 +57,9 @@ export function QuickSaleScreen() {
   const [showOriginalPrice, setShowOriginalPrice] = useState(false);
   const [invoiceSale, setInvoiceSale] = useState(null);
   const [clearOpen, setClearOpen] = useState(false);
+  const [completing, setCompleting] = useState(false);
+  const completingRef = useRef(false);
+  const lastScanRef = useRef({ code: "", at: 0 });
 
   const salesmen = useMemo(() => {
     void users;
@@ -130,6 +133,10 @@ export function QuickSaleScreen() {
       if (step !== "article") return;
       const code = String(raw || "").trim();
       if (!code) return;
+      const now = Date.now();
+      // Scanner Enter + auto-submit can fire together — ignore duplicates.
+      if (lastScanRef.current.code === code && now - lastScanRef.current.at < 900) return;
+      lastScanRef.current = { code, at: now };
       setArticle(code);
       requestAnimationFrame(() => {
         const product = productService.findByArticle(code);
@@ -289,18 +296,23 @@ export function QuickSaleScreen() {
   };
 
   const complete = useCallback(async () => {
+    if (completingRef.current) return;
     const state = useCartStore.getState();
-    const cartItems = state.items;
+    const cartItems = state.items.map((item) => ({ ...item }));
+    const orderDiscountSnap = state.orderDiscount;
+    const paymentMethodSnap = state.paymentMethod;
+    const salesmanIdSnap = state.salesmanId;
+    const billTotalSnap = state.billTotal;
     const totalsNow = applyBillTotal(
-      cartTotals(cartItems, state.orderDiscount, settings.taxPercent),
-      state.billTotal,
+      cartTotals(cartItems, orderDiscountSnap, settings.taxPercent),
+      billTotalSnap,
       settings.taxPercent
     );
     if (!cartItems.length) {
       toast.error(t("pos.needItems"));
       return;
     }
-    if (!state.salesmanId) {
+    if (!salesmanIdSnap) {
       toast.error(t("pos.needSalesman"));
       setStep("salesman");
       return;
@@ -308,23 +320,28 @@ export function QuickSaleScreen() {
     const typedRaw = String(state.cashReceived ?? "").trim();
     const typedCash = Number(typedRaw);
     const received =
-      state.paymentMethod === "cash"
+      paymentMethodSnap === "cash"
         ? typedRaw !== "" && Number.isFinite(typedCash)
           ? typedCash
           : totalsNow.grandTotal
         : 0;
+
+    // Lock + clear cart BEFORE await so double Complete / Enter cannot create duplicate sales.
+    completingRef.current = true;
+    setCompleting(true);
+    useCartStore.getState().clearCart();
+
     try {
       const sale = await salesService.complete({
         items: cartItems,
-        orderDiscount: state.orderDiscount,
-        paymentMethod: state.paymentMethod,
+        orderDiscount: orderDiscountSnap,
+        paymentMethod: paymentMethodSnap,
         cashReceived: received,
-        salesmanId: state.salesmanId,
+        salesmanId: salesmanIdSnap,
         taxPercent: settings.taxPercent,
         showOriginalPrice,
-        billTotal: state.billTotal,
+        billTotal: billTotalSnap,
       });
-      useCartStore.getState().clearCart();
       useCartStore.getState().setLastCompleted(sale.id);
       setCode("");
       setArticle("");
@@ -333,8 +350,20 @@ export function QuickSaleScreen() {
       toast.success(`${t("pos.completed")} · ${sale.invoiceNumber}`);
       setInvoiceSale(sale);
     } catch (error) {
+      if (error?.code === "sale_complete_in_flight") return;
       console.error("complete sale", error);
+      useCartStore.setState({
+        items: cartItems,
+        orderDiscount: orderDiscountSnap,
+        paymentMethod: paymentMethodSnap,
+        cashReceived: typedRaw,
+        billTotal: billTotalSnap,
+        salesmanId: salesmanIdSnap,
+      });
       toast.error(t("pos.completeFailed"));
+    } finally {
+      completingRef.current = false;
+      setCompleting(false);
     }
   }, [settings.taxPercent, showOriginalPrice, t]);
 
@@ -784,8 +813,8 @@ export function QuickSaleScreen() {
               </button>
             </div>
           </div>
-          <Button className="h-11 w-full" onClick={complete}>
-            {t("pos.complete")}
+          <Button className="h-11 w-full" onClick={complete} disabled={completing || !items.length}>
+            {completing ? t("pos.completing") : t("pos.complete")}
           </Button>
           <div className="grid grid-cols-2 gap-2">
             <Button

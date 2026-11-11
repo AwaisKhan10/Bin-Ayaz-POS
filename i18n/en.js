@@ -205,6 +205,7 @@ export const en = {
     addedNow: "Added",
     showOriginalPrice: "Show original price on receipt",
     completed: "Sale completed",
+    completing: "Completing…",
     completeFailed: "Could not complete sale. Try again.",
     needCash: "Cash received is less than the total.",
     needItems: "Add at least one product.",

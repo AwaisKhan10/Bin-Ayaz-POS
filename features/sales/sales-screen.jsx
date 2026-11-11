@@ -81,15 +81,23 @@ export function SalesScreen() {
   const table = paginate(rows, page, 10);
   const openedFromQuery = useRef(false);
   const searchRef = useRef(null);
+  const lastInvoiceScanRef = useRef({ code: "", at: 0 });
 
   const openScannedInvoice = useCallback(
     (code) => {
-      const sale = salesService.findByInvoice(code);
+      const raw = String(code || "").trim();
+      if (!raw) return;
+      const now = Date.now();
+      // Enter + auto-submit can fire together after a USB scan.
+      if (lastInvoiceScanRef.current.code === raw && now - lastInvoiceScanRef.current.at < 900) return;
+      lastInvoiceScanRef.current = { code: raw, at: now };
+
+      const sale = salesService.findByInvoice(raw);
       if (!sale) {
-        toast.error(`${t("sales.invoiceNotFound")} (${String(code || "").trim() || "—"})`);
+        toast.error(`${t("sales.invoiceNotFound")} (${raw || "—"})`);
         return;
       }
-      setQuery(sale.invoiceNumber || String(code || "").trim());
+      setQuery(sale.invoiceNumber || raw);
       setPage(1);
       if (allowReturn && canReturnSale(sale)) {
         setReturning(sale);

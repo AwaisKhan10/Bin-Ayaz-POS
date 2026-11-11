@@ -205,6 +205,7 @@ export const ur = {
     addedNow: "شامل ہو گیا",
     showOriginalPrice: "رسید پر اصل قیمت دکھائیں",
     completed: "سیل مکمل ہو گئی",
+    completing: "مکمل ہو رہا ہے…",
     completeFailed: "سیل مکمل نہیں ہو سکی۔ دوبارہ کوشش کریں۔",
     needCash: "موصول نقد کل رقم سے کم ہے۔",
     needItems: "کم از کم ایک پروڈکٹ شامل کریں۔",

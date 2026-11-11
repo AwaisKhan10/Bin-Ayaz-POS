@@ -71,8 +71,10 @@ export function PosScreen() {
   const [invoiceSale, setInvoiceSale] = useState(null);
   const [showOriginalPrice, setShowOriginalPrice] = useState(false);
   const [addedId, setAddedId] = useState(null);
+  const [completing, setCompleting] = useState(false);
   const ticketScrollRef = useRef(null);
   const addedTimer = useRef(null);
+  const completingRef = useRef(false);
   const debounced = useDebouncedValue(query, 80);
   const currency = settings.currency;
 
@@ -167,42 +169,64 @@ export function PosScreen() {
   useScanAutoSubmit(query, addByQuery, { minLength: 6, idleMs: 160 });
 
   const complete = useCallback(async () => {
+    if (completingRef.current) return;
     const state = useCartStore.getState();
-    const cartItems = state.items;
-    const totalsNow = cartTotals(cartItems, state.orderDiscount, settings.taxPercent);
+    const cartItems = state.items.map((item) => ({ ...item }));
+    const orderDiscountSnap = state.orderDiscount;
+    const paymentMethodSnap = state.paymentMethod;
+    const salesmanIdSnap = state.salesmanId;
+    const totalsNow = cartTotals(cartItems, orderDiscountSnap, settings.taxPercent);
     if (!cartItems.length) {
       toast.error(t("pos.needItems"));
       return;
     }
-    if (!state.salesmanId) {
+    if (!salesmanIdSnap) {
       toast.error(t("pos.needSalesman"));
       return;
     }
     const typedRaw = String(state.cashReceived ?? "").trim();
     const typedCash = Number(typedRaw);
     const cashReceived =
-      state.paymentMethod === "cash"
+      paymentMethodSnap === "cash"
         ? typedRaw !== "" && Number.isFinite(typedCash)
           ? typedCash
           : totalsNow.grandTotal
         : 0;
+
+    // Lock + clear cart BEFORE await so Enter / double-click cannot create duplicate sales.
+    completingRef.current = true;
+    setCompleting(true);
+    useCartStore.getState().clearCart();
+
     try {
       const sale = await salesService.complete({
         items: cartItems,
-        orderDiscount: state.orderDiscount,
-        paymentMethod: state.paymentMethod,
+        orderDiscount: orderDiscountSnap,
+        paymentMethod: paymentMethodSnap,
         cashReceived,
-        salesmanId: state.salesmanId,
+        salesmanId: salesmanIdSnap,
         taxPercent: settings.taxPercent,
         showOriginalPrice,
       });
-      useCartStore.getState().clearCart();
       useCartStore.getState().setLastCompleted(sale.id);
+      useCartStore.getState().setSalesmanId(salesmanIdSnap);
       toast.success(`${t("pos.completed")} · ${sale.invoiceNumber}`);
       setInvoiceSale(sale);
     } catch (error) {
+      if (error?.code === "sale_complete_in_flight") return;
       console.error("complete sale", error);
+      // Restore cart so the cashier can retry.
+      useCartStore.setState({
+        items: cartItems,
+        orderDiscount: orderDiscountSnap,
+        paymentMethod: paymentMethodSnap,
+        cashReceived: typedRaw,
+        salesmanId: salesmanIdSnap,
+      });
       toast.error(t("pos.completeFailed"));
+    } finally {
+      completingRef.current = false;
+      setCompleting(false);
     }
   }, [settings.taxPercent, showOriginalPrice, t]);
 
@@ -221,7 +245,7 @@ export function PosScreen() {
       }
       if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
         event.preventDefault();
-        complete();
+        if (!completingRef.current) complete();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -598,8 +622,8 @@ export function PosScreen() {
                 </button>
               </div>
             </div>
-            <Button className="h-11 w-full" onClick={complete}>
-              {t("pos.complete")}
+            <Button className="h-11 w-full" onClick={complete} disabled={completing || !items.length}>
+              {completing ? t("pos.completing") : t("pos.complete")}
             </Button>
             <div className="grid grid-cols-3 gap-2">
               <Button
