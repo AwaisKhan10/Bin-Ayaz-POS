@@ -325,9 +325,14 @@ export const salesService = {
     if (!current) return { ok: false, error: "notFound" };
     if (!canReturnSale(current)) return { ok: false, error: "alreadyReturned" };
 
+    const lineKey = (line) =>
+      `${String(line?.productId || "")}|${String(line?.color || "").trim().toLowerCase()}|${String(line?.size || "").trim().toLowerCase()}`;
+
     const requested = (lines ?? [])
       .map((line) => ({
         productId: line.productId,
+        color: line.color,
+        size: line.size,
         quantity: Math.max(0, Number(line.quantity) || 0),
       }))
       .filter((line) => line.quantity > 0);
@@ -337,7 +342,10 @@ export const salesService = {
     const returnItems = [];
     let totalRefund = 0;
     const nextItems = current.items.map((item) => {
-      const req = requested.find((line) => line.productId === item.productId);
+      // Prefer exact variant match; fall back to productId-only for older clients.
+      let req =
+        requested.find((line) => lineKey(line) === lineKey(item) && line.quantity > 0) ||
+        requested.find((line) => line.productId === item.productId && line.quantity > 0);
       if (!req) return item;
       const qty = Math.min(remainingQty(item), req.quantity);
       if (!qty) return item;
@@ -347,12 +355,14 @@ export const salesService = {
         productId: item.productId,
         name: item.name,
         articleNumber: item.articleNumber,
+        color: item.color,
+        size: item.size,
         quantity: qty,
         refundAmount,
         originalPrice: item.originalPrice ?? item.unitPrice,
         unitPrice: item.unitPrice,
       });
-      requested.find((line) => line.productId === item.productId).quantity -= qty;
+      req.quantity -= qty;
       return { ...item, returnedQty: (item.returnedQty || 0) + qty };
     });
 

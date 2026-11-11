@@ -92,7 +92,27 @@ export const cloudSyncService = {
       subscribeCloudCollection(
         COLLECTIONS.sales,
         (rows) => {
-          const sorted = [...rows].sort(
+          const local = useDataStore.getState().sales;
+          const localById = new Map((local ?? []).map((sale) => [sale.id, sale]));
+          // Keep a fresher local return if a stale cloud snapshot arrives mid-write.
+          const merged = (rows ?? []).map((remote) => {
+            const loc = localById.get(remote.id);
+            if (!loc) return remote;
+            const localReturns = Array.isArray(loc.returns) ? loc.returns.length : 0;
+            const remoteReturns = Array.isArray(remote.returns) ? remote.returns.length : 0;
+            if (localReturns > remoteReturns) return loc;
+            const localReturnedQty = (loc.items ?? []).reduce(
+              (sum, item) => sum + (Number(item.returnedQty) || 0),
+              0
+            );
+            const remoteReturnedQty = (remote.items ?? []).reduce(
+              (sum, item) => sum + (Number(item.returnedQty) || 0),
+              0
+            );
+            if (localReturnedQty > remoteReturnedQty) return loc;
+            return remote;
+          });
+          const sorted = [...merged].sort(
             (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
           );
           useDataStore.getState().setSales(sorted);

@@ -16,6 +16,10 @@ import {
   remainingQty,
 } from "@/lib/sales";
 
+function lineKey(item, index) {
+  return `${item?.productId || ""}|${String(item?.color || "").trim()}|${String(item?.size || "").trim()}|${index}`;
+}
+
 export function ReturnModal({ sale, open, onOpenChange, onReturned }) {
   const { t } = useI18n();
   const currency = useSettingsStore((s) => s.settings.currency);
@@ -26,19 +30,22 @@ export function ReturnModal({ sale, open, onOpenChange, onReturned }) {
   useEffect(() => {
     if (!open || !sale) return;
     const next = {};
-    (sale.items ?? []).forEach((item) => {
-      next[item.productId] = remainingQty(item);
+    (sale.items ?? []).forEach((item, index) => {
+      next[lineKey(item, index)] = remainingQty(item);
     });
     setQty(next);
     setReason("");
+    setBusy(false);
   }, [open, sale]);
 
   const rows = useMemo(() => {
     if (!sale) return [];
-    return (sale.items ?? []).map((item) => {
+    return (sale.items ?? []).map((item, index) => {
+      const key = lineKey(item, index);
       const left = remainingQty(item);
-      const take = Math.min(left, Math.max(0, Number(qty[item.productId]) || 0));
+      const take = Math.min(left, Math.max(0, Number(qty[key]) || 0));
       return {
+        key,
         item,
         left,
         take,
@@ -77,11 +84,16 @@ export function ReturnModal({ sale, open, onOpenChange, onReturned }) {
         </div>
         <div className="space-y-2">
           {rows.map((row) => (
-            <div key={row.item.productId} className="rounded-[10px] border border-border p-3">
+            <div key={row.key} className="rounded-[10px] border border-border p-3">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-sm font-semibold">{row.item.name}</p>
                   <p className="font-mono text-[11px] text-muted">{row.item.articleNumber}</p>
+                  {(row.item.color || row.item.size) && (
+                    <p className="text-xs text-secondary">
+                      {[row.item.color, row.item.size].filter(Boolean).join(" · ")}
+                    </p>
+                  )}
                   <p className="mt-1 text-xs text-secondary">
                     {t("sales.originalPrice")} {formatMoney(row.original, currency)} ·{" "}
                     {t("sales.sellingPrice")} {formatMoney(row.selling, currency)}
@@ -98,11 +110,11 @@ export function ReturnModal({ sale, open, onOpenChange, onReturned }) {
                     min={0}
                     max={row.left}
                     disabled={!row.left}
-                    value={qty[row.item.productId] ?? 0}
+                    value={qty[row.key] ?? 0}
                     onChange={(e) =>
                       setQty((prev) => ({
                         ...prev,
-                        [row.item.productId]: Math.min(row.left, Math.max(0, Number(e.target.value) || 0)),
+                        [row.key]: Math.min(row.left, Math.max(0, Number(e.target.value) || 0)),
                       }))
                     }
                     className="h-8"
@@ -131,21 +143,32 @@ export function ReturnModal({ sale, open, onOpenChange, onReturned }) {
             disabled={!canSubmit || busy}
             onClick={() => {
               setBusy(true);
-              const result = salesService.returnSale(
-                sale.id,
-                rows.map((row) => ({ productId: row.item.productId, quantity: row.take })),
-                { reason }
-              );
-              setBusy(false);
-              if (!result.ok) {
-                toast.error(t(`sales.${result.error}`));
-                return;
+              try {
+                const result = salesService.returnSale(
+                  sale.id,
+                  rows.map((row) => ({
+                    productId: row.item.productId,
+                    color: row.item.color,
+                    size: row.item.size,
+                    quantity: row.take,
+                  })),
+                  { reason }
+                );
+                if (!result.ok) {
+                  toast.error(t(`sales.${result.error}`));
+                  return;
+                }
+                toast.success(
+                  `${t("sales.returnDone")} · ${formatMoney(result.refund.totalRefund, currency)}`
+                );
+                onReturned?.(result.sale);
+                onOpenChange(false);
+              } catch (error) {
+                console.error("return sale", error);
+                toast.error(t("sales.nothingToReturn"));
+              } finally {
+                setBusy(false);
               }
-              toast.success(
-                `${t("sales.returnDone")} · ${formatMoney(result.refund.totalRefund, currency)}`
-              );
-              onReturned?.(result.sale);
-              onOpenChange(false);
             }}
           >
             {t("sales.confirmReturn")}
