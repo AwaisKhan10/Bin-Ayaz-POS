@@ -11,18 +11,30 @@ export const useSyncStore = create((set, get) => ({
   bootstrapped: false,
 
   setOnline: (online) => set({ online }),
-  setSource: ({ fromCache, hasPendingWrites }) =>
+  setSource: ({ fromCache, hasPendingWrites }) => {
+    const nextFromCache = Boolean(fromCache);
+    const nextPending = Boolean(hasPendingWrites);
+    const state = get();
+    if (state.fromCache === nextFromCache && state.hasPendingWrites === nextPending) return;
     set({
-      fromCache: Boolean(fromCache),
-      hasPendingWrites: Boolean(hasPendingWrites),
-      ...(hasPendingWrites ? {} : { lastSyncedAt: new Date().toISOString() }),
-    }),
-  beginWrite: () => set({ pendingWrites: get().pendingWrites + 1, hasPendingWrites: true }),
-  endWrite: () =>
+      fromCache: nextFromCache,
+      hasPendingWrites: nextPending,
+      ...(nextPending ? {} : { lastSyncedAt: new Date().toISOString() }),
+    });
+  },
+  beginWrite: () => {
+    const next = get().pendingWrites + 1;
+    set({ pendingWrites: next, hasPendingWrites: true });
+  },
+  endWrite: () => {
+    const next = Math.max(0, get().pendingWrites - 1);
+    const state = get();
+    if (state.pendingWrites === next && state.hasPendingWrites === next > 0) return;
     set({
-      pendingWrites: Math.max(0, get().pendingWrites - 1),
-      hasPendingWrites: Math.max(0, get().pendingWrites - 1) > 0,
+      pendingWrites: next,
+      hasPendingWrites: next > 0,
       lastSyncedAt: new Date().toISOString(),
-    }),
+    });
+  },
   setBootstrapped: (bootstrapped) => set({ bootstrapped }),
 }));

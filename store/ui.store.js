@@ -29,7 +29,7 @@ export const useUiStore = create(
               ...notification,
             },
             ...get().notifications,
-          ],
+          ].slice(0, 80),
         }),
       markAllRead: () =>
         set({
@@ -60,7 +60,7 @@ export const useUiStore = create(
       partialize: (state) => ({
         locale: state.locale,
         sidebarCollapsed: state.sidebarCollapsed,
-        notifications: state.notifications,
+        notifications: (state.notifications ?? []).slice(0, 80),
       }),
       migrate: (persisted) => ({
         locale: persisted?.locale || "en",

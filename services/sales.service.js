@@ -187,7 +187,8 @@ export const salesService = {
     to,
   } = {}) {
     const store = useDataStore.getState();
-    let items = store.sales.map((s) => store.enrichSale(s));
+    // Filter raw rows first — enrichSale is relatively expensive across hundreds of tickets.
+    let items = store.sales;
     if (cashierId !== "all") items = items.filter((s) => s.cashierId === cashierId);
     if (salesmanId !== "all") items = items.filter((s) => s.salesmanId === salesmanId);
     if (paymentMethod !== "all") items = items.filter((s) => s.paymentMethod === paymentMethod);
@@ -201,7 +202,7 @@ export const salesService = {
       items = items.filter((s) => new Date(s.createdAt).getTime() <= end);
     }
     if (query) items = items.filter((s) => saleMatchesQuery(s, query));
-    return items;
+    return items.map((s) => store.enrichSale(s));
   },
 
   get(id) {

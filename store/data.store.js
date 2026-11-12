@@ -1,7 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
 import { APP_CONFIG } from "@/config/app";
 import { uniqueId } from "@/lib/utils";
 import { applyBillTotal, cartTotals } from "@/lib/calculations";
@@ -9,12 +9,64 @@ import { applySaleStock, withVariantStock } from "@/lib/variants";
 import { roundMoney } from "@/lib/currency";
 import { barcodeCandidates, normalizeBarcode } from "@/lib/barcode";
 import {
+  productsFingerprint,
+  salesFingerprint,
+} from "@/lib/collection-fingerprint";
+import {
   remainingQty,
   saleNetTotal,
   saleOriginalTotal,
   saleRefundedTotal,
   saleRemainingProfit,
 } from "@/lib/sales";
+
+const ACTIVITY_LIMIT = 150;
+const NOTIFICATION_LIMIT = 80;
+
+/** Debounce localStorage writes — full catalogue persist on every stock tick was janking POS. */
+function createDebouncedStorage(delayMs = 500) {
+  let timer = null;
+  let pending = null;
+
+  const flush = () => {
+    if (!pending || typeof window === "undefined") return;
+    const { name, value } = pending;
+    pending = null;
+    try {
+      window.localStorage.setItem(name, value);
+    } catch (error) {
+      console.warn("persist write failed", error);
+    }
+  };
+
+  if (typeof window !== "undefined") {
+    window.addEventListener("beforeunload", flush);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") flush();
+    });
+  }
+
+  return {
+    getItem: (name) => {
+      if (typeof window === "undefined") return null;
+      return window.localStorage.getItem(name);
+    },
+    setItem: (name, value) => {
+      pending = { name, value };
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        flush();
+      }, delayMs);
+    },
+    removeItem: (name) => {
+      if (typeof window === "undefined") return;
+      pending = null;
+      if (timer) clearTimeout(timer);
+      window.localStorage.removeItem(name);
+    },
+  };
+}
 
 function migrateUsers(users) {
   return clone(users ?? []).map((user) => ({
@@ -65,7 +117,9 @@ export const useDataStore = create(
           device: "POS Terminal · Chrome",
           ...entry,
         };
-        set((state) => ({ activity: [item, ...state.activity] }));
+        set((state) => ({
+          activity: [item, ...state.activity].slice(0, ACTIVITY_LIMIT),
+        }));
         return item;
       },
 
@@ -160,9 +214,31 @@ export const useDataStore = create(
       removeUser: (id) => {
         set((state) => ({ users: state.users.filter((u) => u.id !== id) }));
       },
-      setProducts: (products) => set({ products: Array.isArray(products) ? products : [] }),
-      setSales: (sales) => set({ sales: Array.isArray(sales) ? sales : [] }),
-      setCategories: (categories) => set({ categories: Array.isArray(categories) ? categories : [] }),
+      setProducts: (products) => {
+        const next = Array.isArray(products) ? products : [];
+        const current = get().products;
+        if (current === next) return;
+        if (productsFingerprint(current) === productsFingerprint(next)) return;
+        set({ products: next });
+      },
+      setSales: (sales) => {
+        const next = Array.isArray(sales) ? sales : [];
+        const current = get().sales;
+        if (current === next) return;
+        if (salesFingerprint(current) === salesFingerprint(next)) return;
+        set({ sales: next });
+      },
+      setCategories: (categories) => {
+        const next = Array.isArray(categories) ? categories : [];
+        const current = get().categories;
+        if (
+          current.length === next.length &&
+          current.every((row, i) => row.id === next[i]?.id && row.name === next[i]?.name)
+        ) {
+          return;
+        }
+        set({ categories: next });
+      },
 
       upsertCategory: (category) => {
         set((state) => {
@@ -240,13 +316,14 @@ export const useDataStore = create(
       name: `${APP_CONFIG.storagePrefix}-data`,
       version: 3,
       skipHydration: true,
+      storage: createJSONStorage(() => createDebouncedStorage(500)),
       partialize: (state) => ({
         products: state.products,
         categories: state.categories,
         users: state.users,
         sales: state.sales,
-        activity: state.activity,
-        notifications: state.notifications,
+        activity: (state.activity ?? []).slice(0, ACTIVITY_LIMIT),
+        notifications: (state.notifications ?? []).slice(0, NOTIFICATION_LIMIT),
       }),
       migrate: () => ({
         products: [],

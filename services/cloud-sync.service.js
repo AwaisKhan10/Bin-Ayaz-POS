@@ -8,9 +8,18 @@ import {
   upsertCloudBatch,
   upsertCloudDoc,
 } from "@/lib/firebase/cloud";
+import {
+  categoriesFingerprint,
+  productsFingerprint,
+  salesFingerprint,
+} from "@/lib/collection-fingerprint";
 import { useDataStore } from "@/store/data.store";
 import { useSettingsStore } from "@/store/settings.store";
 import { useSyncStore } from "@/store/sync.store";
+
+let lastProductsFp = "";
+let lastSalesFp = "";
+let lastCategoriesFp = "";
 
 const DEFAULT_CATEGORIES = [
   { id: "cat_general", name: "General", nameUr: "جنرل", color: "#C4A035" },
@@ -33,6 +42,9 @@ function stop() {
   }
   unsubscribers = [];
   started = false;
+  lastProductsFp = "";
+  lastSalesFp = "";
+  lastCategoriesFp = "";
   useSyncStore.getState().setBootstrapped(false);
 }
 
@@ -84,7 +96,12 @@ export const cloudSyncService = {
       subscribeCloudCollection(
         COLLECTIONS.products,
         // Never rewrite barcodes on sync — printed labels must keep matching Firestore.
-        (rows) => useDataStore.getState().setProducts(rows),
+        (rows) => {
+          const fp = productsFingerprint(rows);
+          if (fp === lastProductsFp) return;
+          lastProductsFp = fp;
+          useDataStore.getState().setProducts(rows);
+        },
         (error) => console.error("products sync", error)
       )
     );
@@ -115,6 +132,9 @@ export const cloudSyncService = {
           const sorted = [...merged].sort(
             (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
           );
+          const fp = salesFingerprint(sorted);
+          if (fp === lastSalesFp) return;
+          lastSalesFp = fp;
           useDataStore.getState().setSales(sorted);
         },
         (error) => console.error("sales sync", error)
@@ -123,7 +143,13 @@ export const cloudSyncService = {
     unsubscribers.push(
       subscribeCloudCollection(
         COLLECTIONS.categories,
-        (rows) => useDataStore.getState().setCategories(rows.length ? rows : DEFAULT_CATEGORIES),
+        (rows) => {
+          const next = rows.length ? rows : DEFAULT_CATEGORIES;
+          const fp = categoriesFingerprint(next);
+          if (fp === lastCategoriesFp) return;
+          lastCategoriesFp = fp;
+          useDataStore.getState().setCategories(next);
+        },
         (error) => console.error("categories sync", error)
       )
     );
