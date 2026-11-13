@@ -30,6 +30,7 @@ import { canReturnSale } from "@/lib/sales";
 import { useRouter } from "next/navigation";
 import { useReceiptDownload } from "@/hooks/use-receipt-download";
 import { useBarcodeBuffer, useScanAutoSubmit } from "@/hooks/use-barcode";
+import { cn } from "@/lib/utils";
 
 function duplicateSale(sale, router) {
   sale.items.forEach((item) => {
@@ -223,9 +224,20 @@ export function SalesScreen() {
               <Td>{s.totalQuantity}</Td>
               <Td>{formatMoney(s.originalTotal, currency)}</Td>
               <Td>{formatMoney(s.taxable, currency)}</Td>
-              <Td>{formatMoney(s.priceDifference, currency)}</Td>
+              <Td className={cn(Number(s.priceDifference) < 0 && "font-medium text-error")}>
+                {formatMoney(s.priceDifference, currency)}
+              </Td>
               <Td className="font-semibold">{formatMoney(s.netTotal ?? s.grandTotal, currency)}</Td>
-              {showProfit ? <Td>{formatMoney(s.profit, currency)}</Td> : null}
+              {showProfit ? (
+                <Td
+                  className={cn(
+                    Number(s.profit) > 0 && "font-medium text-success",
+                    Number(s.profit) < 0 && "font-medium text-error"
+                  )}
+                >
+                  {formatMoney(s.profit, currency)}
+                </Td>
+              ) : null}
               <Td>{t(`pos.${s.paymentMethod}`)}</Td>
               <Td>
                 <Badge tone={saleStatusTone(s.status)}>{t(`sales.${s.status}`)}</Badge>
