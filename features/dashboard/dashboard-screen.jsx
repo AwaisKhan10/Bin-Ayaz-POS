@@ -11,6 +11,7 @@ import {
   Package,
   Receipt,
   TrendingUp,
+  Undo2,
 } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatCard } from "@/components/ui/stat-card";
@@ -23,9 +24,10 @@ import { useAuthStore } from "@/store/auth.store";
 import { useSettingsStore } from "@/store/settings.store";
 import { reportsService } from "@/services/reports.service";
 import { canViewProfit } from "@/lib/permissions";
-import { formatMoney } from "@/lib/currency";
+import { formatMoney, formatNumber } from "@/lib/currency";
 import { useDataStore } from "@/store/data.store";
-import { productPath } from "@/constants/routes";
+import { productPath, ROUTES } from "@/constants/routes";
+import { formatDate, formatTime } from "@/lib/format";
 
 const Charts = dynamic(() => import("@/features/dashboard/charts").then((m) => m.DashboardCharts), {
   ssr: false,
@@ -102,6 +104,13 @@ export function DashboardScreen() {
           value={data.tickets}
           icon={Receipt}
           tone="info"
+        />
+        <StatCard
+          label={t("dashboard.returns")}
+          value={formatMoney(data.returnsAmount || 0, currency)}
+          icon={Undo2}
+          tone="warning"
+          hint={`${formatNumber(data.returnsCount || 0)} ${t("dashboard.returnTickets")} · ${formatNumber(data.returnsQty || 0)} ${t("dashboard.units")}`}
         />
         <StatCard
           label={t("dashboard.stockValue")}
@@ -215,6 +224,58 @@ export function DashboardScreen() {
               <span className="font-semibold">{formatMoney(row.total, currency)}</span>
             </div>
           ))}
+        </Card>
+      </div>
+      <div className="mt-4">
+        <Card>
+          <CardHeader
+            title={t("dashboard.recentReturns")}
+            action={
+              <button
+                type="button"
+                className="text-sm font-medium text-brand hover:underline"
+                onClick={() => router.push(ROUTES.returns)}
+              >
+                {t("nav.returns")}
+              </button>
+            }
+          />
+          {(data.recentReturns ?? []).length === 0 ? (
+            <p className="px-1 py-6 text-center text-sm text-muted">{t("dashboard.noReturns")}</p>
+          ) : (
+            <div className="divide-y divide-border rounded-[10px] border border-border">
+              {(data.recentReturns ?? []).map((entry) => {
+                const qty = (entry.items ?? []).reduce(
+                  (sum, item) => sum + (Number(item.quantity) || 0),
+                  0
+                );
+                return (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    className="flex w-full items-center gap-3 px-3 py-2.5 text-start hover:bg-surface-2"
+                    onClick={() => router.push(ROUTES.returns)}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{entry.invoiceNumber}</p>
+                      <p className="truncate text-[11px] text-muted">
+                        {formatDate(entry.createdAt)} · {formatTime(entry.createdAt)}
+                        {entry.cashier ? ` · ${entry.cashier}` : ""}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-end">
+                      <p className="text-sm font-semibold text-warning">
+                        −{formatMoney(entry.totalRefund || 0, currency)}
+                      </p>
+                      <p className="text-[11px] text-muted">
+                        {qty} {t("dashboard.units")}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </Card>
       </div>
     </div>

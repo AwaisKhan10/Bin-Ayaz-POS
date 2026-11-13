@@ -61,7 +61,19 @@ export const reportsService = {
     const categories = useDataStore.getState().categories;
     const revenue = sales.reduce((s, x) => s + x.netTotal, 0);
     const profit = sales.reduce((s, x) => s + x.profit, 0);
-    const returnsAmount = sales.reduce((s, x) => s + x.refundedTotal, 0);
+    // Count by return date (not original sale date), so today's returns always show.
+    const periodReturns = this.returns(from, to).sort(
+      (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
+    );
+    const returnsAmount = roundMoney(
+      periodReturns.reduce((sum, entry) => sum + (Number(entry.totalRefund) || 0), 0)
+    );
+    const returnsCount = periodReturns.length;
+    const returnsQty = periodReturns.reduce(
+      (sum, entry) =>
+        sum + (entry.items ?? []).reduce((qty, item) => qty + (Number(item.quantity) || 0), 0),
+      0
+    );
     const discountAmount = sales.reduce((s, x) => s + Math.max(0, (x.originalTotal || 0) - (x.taxable || 0)), 0);
     const low = products.filter((p) => stockStatus(p) !== "in");
 
@@ -116,6 +128,9 @@ export const reportsService = {
         0
       ),
       returnsAmount,
+      returnsCount,
+      returnsQty,
+      recentReturns: periodReturns.slice(0, 8),
       discountAmount,
       productCount: products.length,
       lowStockCount: low.filter((p) => stockStatus(p) === "low").length,

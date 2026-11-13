@@ -53,39 +53,20 @@ function allocateInvoiceLocally() {
 }
 
 async function reserveInvoiceNumber() {
+  // Instant local allocate so Complete → receipt UI is not blocked on Firestore RTT
+  // (cloud transaction was adding ~2–3s before print option appeared).
+  const invoiceNumber = allocateInvoiceLocally();
+
+  // Soft-sync cloud counter in the background (does not delay the cashier).
   const settings = useSettingsStore.getState().settings;
   const sales = useDataStore.getState().sales;
   const prefix = String(settings.invoicePrefix || "BA").trim() || "BA";
   const floor = Math.max(Number(settings.nextInvoiceNumber) || 1, maxInvoiceSequence(prefix, sales) + 1);
-  const used = usedInvoiceNumbers(sales);
+  void allocateNextInvoiceNumber({ prefix, floor }).catch((error) =>
+    console.warn("invoice allocate cloud sync", error)
+  );
 
-  try {
-    const allocated = await allocateNextInvoiceNumber({ prefix, floor });
-    if (allocated?.invoiceNumber) {
-      let next = Number(String(allocated.invoiceNumber).split("-").pop()) || floor;
-      let invoiceNumber = allocated.invoiceNumber;
-      const allocatedPrefix = String(allocated.invoicePrefix || prefix).trim() || prefix;
-      while (used.has(invoiceNumber.toLowerCase())) {
-        next += 1;
-        invoiceNumber = `${allocatedPrefix}-${pad(next)}`;
-      }
-      useSettingsStore.getState().updateSettings({
-        nextInvoiceNumber: Math.max(Number(allocated.nextInvoiceNumber) || next + 1, next + 1),
-        invoicePrefix: allocatedPrefix,
-      });
-      if (invoiceNumber !== allocated.invoiceNumber) {
-        void upsertCloudDoc(COLLECTIONS.settings, "app", {
-          ...useSettingsStore.getState().settings,
-          nextInvoiceNumber: next + 1,
-          invoicePrefix: allocatedPrefix,
-        }).catch((error) => console.error("settings sync", error));
-      }
-      return invoiceNumber;
-    }
-  } catch (error) {
-    console.warn("invoice allocate cloud fallback", error);
-  }
-  return allocateInvoiceLocally();
+  return invoiceNumber;
 }
 
 /** BA-00110, BA/00110, BA_00110, ba00110 → same key */
