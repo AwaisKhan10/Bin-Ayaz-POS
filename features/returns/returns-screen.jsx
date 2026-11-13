@@ -193,9 +193,11 @@ export function ReturnsScreen() {
         />
         <StatCard
           label={t("returnsPage.refundTotal")}
-          value={formatMoney(report.summary.refund, currency)}
+          value={
+            <span className="text-error">{formatMoney(report.summary.refund, currency)}</span>
+          }
           icon={Banknote}
-          tone="accent"
+          tone="warning"
         />
         <StatCard
           label={t("returnsPage.distinctProducts")}
@@ -224,7 +226,9 @@ export function ReturnsScreen() {
                 }}
               >
                 <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">{t(`pos.${method}`)}</p>
-                <p className="mt-1 font-display text-xl">{formatMoney(row.refund, currency)}</p>
+                <p className={cn("mt-1 font-display text-xl", row.refund > 0 && "text-error")}>
+                  {formatMoney(row.refund, currency)}
+                </p>
                 <p className="mt-1 text-xs text-secondary">
                   {formatNumber(row.payments)} {t("returnsPage.payments")} · {formatNumber(row.qty)} {t("dashboard.units")}
                 </p>
@@ -260,7 +264,7 @@ export function ReturnsScreen() {
                     <Td className="font-mono text-xs">{product.articleNumber}</Td>
                     <Td>{formatNumber(product.qty)}</Td>
                     <Td>{formatNumber(product.payments)}</Td>
-                    <Td className="font-semibold">{formatMoney(product.refund, currency)}</Td>
+                    <Td className="font-semibold text-error">{formatMoney(product.refund, currency)}</Td>
                   </tr>
                 );
               })}
@@ -312,7 +316,7 @@ export function ReturnsScreen() {
                     <Td className="font-semibold">{row.name}</Td>
                     <Td className="font-mono text-xs">{row.articleNumber}</Td>
                     <Td>{formatNumber(row.quantity)}</Td>
-                    <Td className="font-semibold">{formatMoney(row.refundAmount, currency)}</Td>
+                    <Td className="font-semibold text-error">{formatMoney(row.refundAmount, currency)}</Td>
                     <Td>{t(`pos.${row.paymentMethod}`)}</Td>
                     <Td>{row.cashier}</Td>
                     <Td>{row.salesman}</Td>

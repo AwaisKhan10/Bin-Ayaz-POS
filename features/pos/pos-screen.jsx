@@ -316,6 +316,7 @@ export function PosScreen() {
         <div className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-2 md:grid-cols-3 2xl:grid-cols-4">
           {results.map((p) => {
             const status = stockStatus(p);
+            const margin = Number(p.salePrice) - Number(p.costPrice);
             return (
               <article
                 key={p.id}
@@ -336,7 +337,16 @@ export function PosScreen() {
                     {p.color} · {p.size}
                   </p>
                   <div className="mt-3 flex items-end justify-between gap-2">
-                    <p className="font-display text-lg leading-none">{formatMoney(p.salePrice, currency)}</p>
+                    <p
+                      className={cn(
+                        "font-display text-lg leading-none",
+                        profitVisible && margin > 0 && "text-success",
+                        profitVisible && margin < 0 && "text-error",
+                        (!profitVisible || margin === 0) && "text-brand"
+                      )}
+                    >
+                      {formatMoney(p.salePrice, currency)}
+                    </p>
                     <p className="text-xs text-muted">
                       {t("pos.stock")} {p.stock}
                     </p>
@@ -488,7 +498,14 @@ export function PosScreen() {
                   </span>
                 </div>
                 {profitVisible ? (
-                  <p className="mt-1 text-[11px] text-success">
+                  <p
+                    className={cn(
+                      "mt-1 text-[11px] font-medium",
+                      itemProfit(item.unitPrice, item.costPrice, item.quantity, item.discount) >= 0
+                        ? "text-success"
+                        : "text-error"
+                    )}
+                  >
                     {t("pos.profit")}{" "}
                     {formatMoney(
                       itemProfit(item.unitPrice, item.costPrice, item.quantity, item.discount),
@@ -539,7 +556,12 @@ export function PosScreen() {
                 <span>{formatMoney(totals.grandTotal, currency)}</span>
               </div>
               {profitVisible ? (
-                <div className="flex justify-between text-success">
+                <div
+                  className={cn(
+                    "flex justify-between font-medium",
+                    ticketProfit - totals.orderDiscountAmount >= 0 ? "text-success" : "text-error"
+                  )}
+                >
                   <span>{t("pos.profit")}</span>
                   <span>{formatMoney(ticketProfit - totals.orderDiscountAmount, currency)}</span>
                 </div>
