@@ -23,7 +23,7 @@ import { salesPath } from "@/constants/routes";
 import { cn } from "@/lib/utils";
 
 const PAYMENTS = ["cash", "card", "jazzcash", "easypaisa"];
-const PRESETS = ["today", "week", "month"];
+const PRESETS = ["all", "today", "week", "month"];
 
 function dayStamp(date = new Date()) {
   return format(date, "yyyy-MM-dd");
@@ -31,6 +31,9 @@ function dayStamp(date = new Date()) {
 
 function rangeFor(preset) {
   const now = new Date();
+  if (preset === "all") {
+    return { from: "", to: "" };
+  }
   if (preset === "week") {
     return {
       from: dayStamp(startOfWeek(now, { weekStartsOn: 1 })),
@@ -50,9 +53,9 @@ export function ReturnsScreen() {
   const { t } = useI18n();
   const salesTick = useDataStore((s) => s.sales);
   const currency = useSettingsStore((s) => s.settings.currency);
-  // Default to this month — "Today" hid older returns and looked empty.
-  const initial = rangeFor("month");
-  const [preset, setPreset] = useState("month");
+  // Default to all-time so completed returns always show.
+  const initial = rangeFor("all");
+  const [preset, setPreset] = useState("all");
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
   const [query, setQuery] = useState("");
@@ -63,8 +66,16 @@ export function ReturnsScreen() {
     void salesTick;
     const start = from && to && from > to ? to : from;
     const end = from && to && from > to ? from : to;
-    const periodLines = reportsService.returnLines({ from: start, to: end });
-    const lines = reportsService.returnLines({ from: start, to: end, query, paymentMethod });
+    const periodLines = reportsService.returnLines({
+      from: start || undefined,
+      to: end || undefined,
+    });
+    const lines = reportsService.returnLines({
+      from: start || undefined,
+      to: end || undefined,
+      query,
+      paymentMethod,
+    });
     const allTimeCount = reportsService.returnLines({}).length;
     return {
       lines,
@@ -313,7 +324,14 @@ export function ReturnsScreen() {
                         {row.invoiceNumber}
                       </Link>
                     </Td>
-                    <Td className="font-semibold">{row.name}</Td>
+                    <Td className="font-semibold">
+                      <div>{row.name}</div>
+                      {(row.color || row.size) && (
+                        <div className="text-[11px] font-normal text-muted">
+                          {[row.color, row.size].filter(Boolean).join(" · ")}
+                        </div>
+                      )}
+                    </Td>
                     <Td className="font-mono text-xs">{row.articleNumber}</Td>
                     <Td>{formatNumber(row.quantity)}</Td>
                     <Td className="font-semibold text-error">{formatMoney(row.refundAmount, currency)}</Td>

@@ -362,19 +362,33 @@ export const salesService = {
     const allReturned = nextItems.every((item) => remainingQty(item) <= 0);
     const status = allReturned ? "returned" : "partially_returned";
     const nextReturns = [...(current.returns ?? []), ret];
+    const updatedAt = new Date().toISOString();
     // Sync this exact snapshot — do not re-read the store (a cloud snapshot can
     // overwrite local state mid-return and push a sale with empty `returns`).
-    const nextSale = { ...current, items: nextItems, returns: nextReturns, status };
+    const nextSale = { ...current, items: nextItems, returns: nextReturns, status, updatedAt };
 
     store.updateSale(saleId, {
       items: nextItems,
       returns: nextReturns,
       status,
+      updatedAt,
     });
     store.restoreStockForReturn(returnItems);
-    void upsertCloudDoc(COLLECTIONS.sales, saleId, nextSale).catch((error) =>
-      console.error("sale sync", error)
-    );
+    void upsertCloudDoc(COLLECTIONS.sales, saleId, nextSale)
+      .then(() => {
+        // Re-assert after cloud ack so a stale snapshot cannot wipe the return.
+        const latest = useDataStore.getState().sales.find((s) => s.id === saleId);
+        const localReturns = Array.isArray(latest?.returns) ? latest.returns.length : 0;
+        if (localReturns < nextReturns.length) {
+          useDataStore.getState().updateSale(saleId, {
+            items: nextItems,
+            returns: nextReturns,
+            status,
+            updatedAt,
+          });
+        }
+      })
+      .catch((error) => console.error("sale sync", error));
     pushProducts([...new Set(returnItems.map((item) => item.productId).filter(Boolean))]);
     store.logActivity({
       userId: cashier?.id,

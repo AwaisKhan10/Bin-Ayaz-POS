@@ -3,7 +3,7 @@ import { useDataStore } from "@/store/data.store";
 import { cloudSyncService } from "@/services/cloud-sync.service";
 
 const PALETTE = [
-  "#1a1a1a",
+  "#C81E2B",
   "#8A6A4F",
   "#2B5C8A",
   "#1F4E79",

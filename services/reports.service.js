@@ -23,7 +23,9 @@ import {
 } from "date-fns";
 
 function inRange(date, from, to) {
-  const t = new Date(date).getTime();
+  const parsed = coerceDate(date);
+  if (!parsed) return false;
+  const t = parsed.getTime();
   return t >= new Date(from).getTime() && t <= new Date(to).getTime();
 }
 
@@ -214,16 +216,25 @@ export const reportsService = {
       .getState()
       .sales.filter((sale) => sale.status !== "voided")
       .flatMap((sale) =>
-        (sale.returns ?? [])
-          .filter((entry) => inRange(entry.createdAt, from, to))
-          .map((entry) => ({
-            ...entry,
-            invoiceNumber: sale.invoiceNumber,
-            saleId: sale.id,
-            paymentMethod: sale.paymentMethod,
-            salesman: users.find((u) => u.id === sale.salesmanId)?.name ?? sale.salesmanName ?? "—",
-            cashier: users.find((u) => u.id === entry.cashierId)?.name ?? entry.cashierName ?? "—",
-          }))
+        returnEntriesFor(sale)
+          .filter((entry) => {
+            const createdAt = coerceDate(entry.createdAt) ?? coerceDate(sale.createdAt);
+            if (!createdAt) return !from && !to;
+            if (!from && !to) return true;
+            return inRange(createdAt, from, to);
+          })
+          .map((entry) => {
+            const createdAt = coerceDate(entry.createdAt) ?? coerceDate(sale.createdAt);
+            return {
+              ...entry,
+              createdAt: createdAt ? createdAt.toISOString() : entry.createdAt,
+              invoiceNumber: sale.invoiceNumber,
+              saleId: sale.id,
+              paymentMethod: sale.paymentMethod,
+              salesman: users.find((u) => u.id === sale.salesmanId)?.name ?? sale.salesmanName ?? "—",
+              cashier: users.find((u) => u.id === entry.cashierId)?.name ?? entry.cashierName ?? "—",
+            };
+          })
       );
   },
 
@@ -238,16 +249,21 @@ export const reportsService = {
       const salesman = users.find((u) => u.id === sale.salesmanId);
       for (const entry of returnEntriesFor(sale)) {
         const createdAt = coerceDate(entry.createdAt) ?? coerceDate(sale.createdAt);
-        if (!createdAt) continue;
-        const day = format(createdAt, "yyyy-MM-dd");
-        if (from && day < from) continue;
-        if (to && day > to) continue;
+        if (!createdAt) {
+          if (from || to) continue;
+        } else {
+          const day = format(createdAt, "yyyy-MM-dd");
+          if (from && day < from) continue;
+          if (to && day > to) continue;
+        }
         const cashier = users.find((u) => u.id === entry.cashierId);
-        for (const item of entry.items ?? []) {
+        const entryItems = entry.items ?? [];
+        for (let itemIndex = 0; itemIndex < entryItems.length; itemIndex += 1) {
+          const item = entryItems[itemIndex];
           const row = {
-            id: `${entry.id}-${item.productId}`,
+            id: `${entry.id}-${item.productId || "p"}-${item.color || ""}-${item.size || ""}-${itemIndex}`,
             returnId: entry.id,
-            createdAt: createdAt.toISOString(),
+            createdAt: createdAt ? createdAt.toISOString() : sale.createdAt,
             invoiceNumber: sale.invoiceNumber,
             saleId: sale.id,
             paymentMethod: sale.paymentMethod,
@@ -257,6 +273,8 @@ export const reportsService = {
             productId: item.productId,
             name: item.name,
             articleNumber: item.articleNumber,
+            color: item.color,
+            size: item.size,
             quantity: Number(item.quantity) || 0,
             refundAmount: Number(item.refundAmount) || 0,
           };
@@ -475,34 +493,76 @@ function coerceDate(value) {
   return Number.isNaN(next.getTime()) ? null : next;
 }
 
-/** Prefer stored return receipts; if missing but items have returnedQty, infer one row. */
+function asReturnEntries(value) {
+  if (Array.isArray(value)) return value.filter(Boolean);
+  if (value && typeof value === "object") return Object.values(value).filter(Boolean);
+  return [];
+}
+
+function synthesizeReturnItems(sale, items) {
+  return (items ?? []).map((item) => {
+    const qty = Number(item.returnedQty) || 0;
+    const unit = Number(item.unitPrice) || 0;
+    const discount = Number(item.discount) || 0;
+    const lineDiscount = qty && item.quantity ? (discount * qty) / (Number(item.quantity) || qty) : discount;
+    return {
+      productId: item.productId,
+      name: item.name,
+      articleNumber: item.articleNumber,
+      color: item.color,
+      size: item.size,
+      quantity: qty,
+      refundAmount: roundMoney(Math.max(0, unit * qty - lineDiscount)),
+    };
+  });
+}
+
+/** Prefer stored return receipts; if missing, recover from returnedQty / returned status. */
 function returnEntriesFor(sale) {
-  const entries = sale.returns ?? [];
+  const entries = asReturnEntries(sale?.returns)
+    .map((entry, index) => ({
+      ...entry,
+      id: entry?.id || `ret-${sale.id}-${index}`,
+      items: Array.isArray(entry?.items)
+        ? entry.items
+        : entry?.items && typeof entry.items === "object"
+          ? Object.values(entry.items)
+          : [],
+    }))
+    .filter((entry) => (entry.items ?? []).some((item) => (Number(item.quantity) || 0) > 0));
+
   if (entries.length) return entries;
 
-  const returnedItems = (sale.items ?? []).filter((item) => (Number(item.returnedQty) || 0) > 0);
+  let returnedItems = (sale.items ?? []).filter((item) => (Number(item.returnedQty) || 0) > 0);
+
+  // Older/corrupt rows may keep status=returned but lose returns[] + returnedQty.
+  if (!returnedItems.length && (sale.status === "returned" || sale.status === "partially_returned")) {
+    returnedItems = (sale.items ?? [])
+      .map((item) => {
+        const sold = Number(item.quantity) || 0;
+        const left = remainingQty(item);
+        const missing = Math.max(0, sold - left);
+        if (sale.status === "returned") {
+          return { ...item, returnedQty: sold > 0 ? sold : Number(item.returnedQty) || 0 };
+        }
+        return missing > 0 ? { ...item, returnedQty: missing } : null;
+      })
+      .filter((item) => item && (Number(item.returnedQty) || 0) > 0);
+  }
+
   if (!returnedItems.length) return [];
 
+  const items = synthesizeReturnItems(sale, returnedItems);
+  const totalRefund = roundMoney(items.reduce((sum, item) => sum + (Number(item.refundAmount) || 0), 0));
   return [
     {
       id: `synth-${sale.id}`,
-      createdAt: sale.createdAt,
+      createdAt: sale.updatedAt || sale.createdAt,
       cashierId: sale.cashierId,
       cashierName: sale.cashierName ?? "",
       reason: "",
-      items: returnedItems.map((item) => {
-        const qty = Number(item.returnedQty) || 0;
-        const unit = Number(item.unitPrice) || 0;
-        const discount = Number(item.discount) || 0;
-        const lineDiscount = qty && item.quantity ? (discount * qty) / (Number(item.quantity) || qty) : discount;
-        return {
-          productId: item.productId,
-          name: item.name,
-          articleNumber: item.articleNumber,
-          quantity: qty,
-          refundAmount: roundMoney(Math.max(0, unit * qty - lineDiscount)),
-        };
-      }),
+      totalRefund,
+      items,
     },
   ];
 }

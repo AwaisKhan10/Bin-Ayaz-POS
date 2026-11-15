@@ -18,8 +18,8 @@ export function DashboardCharts({ data, currency, showProfit }) {
         <AreaChart data={data}>
           <defs>
             <linearGradient id="salesFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#c4a035" stopOpacity={0.4} />
-              <stop offset="100%" stopColor="#c4a035" stopOpacity={0} />
+              <stop offset="0%" stopColor="#c81e2b" stopOpacity={0.4} />
+              <stop offset="100%" stopColor="#c81e2b" stopOpacity={0} />
             </linearGradient>
           </defs>
           <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
@@ -33,9 +33,9 @@ export function DashboardCharts({ data, currency, showProfit }) {
               borderRadius: 10,
             }}
           />
-          <Area type="monotone" dataKey="sales" stroke="#c4a035" fill="url(#salesFill)" name="Sales" />
+          <Area type="monotone" dataKey="sales" stroke="#c81e2b" fill="url(#salesFill)" name="Sales" />
           {showProfit ? (
-            <Area type="monotone" dataKey="profit" stroke="#8b6914" fill="transparent" name="Profit" />
+            <Area type="monotone" dataKey="profit" stroke="#8a6a4f" fill="transparent" name="Profit" />
           ) : null}
         </AreaChart>
       </ResponsiveContainer>

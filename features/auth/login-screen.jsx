@@ -39,7 +39,7 @@ export function LoginScreen() {
   };
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[#070707] text-[#f7f3ea]">
+    <div className="relative min-h-screen overflow-hidden bg-[#0b0b0b] text-[#f4f0e6]">
       <div className="pointer-events-none absolute inset-0">
         <div className="absolute -start-24 top-10 h-72 w-72 rounded-full bg-brand/20 blur-3xl" />
         <div className="absolute bottom-0 end-0 h-80 w-80 rounded-full bg-accent/10 blur-3xl" />

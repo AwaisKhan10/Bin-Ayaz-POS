@@ -78,15 +78,29 @@ function migrateUsers(users) {
 }
 
 function migrateSales(sales) {
-  return clone(sales ?? []).map((sale) => ({
-    ...sale,
-    items: (sale.items ?? []).map((item) => ({
-      ...item,
-      originalPrice: item.originalPrice ?? item.unitPrice,
-      returnedQty: item.returnedQty ?? 0,
-    })),
-    returns: sale.returns ?? [],
-  }));
+  return clone(sales ?? []).map((sale) => {
+    const returns = Array.isArray(sale.returns)
+      ? sale.returns
+      : sale.returns && typeof sale.returns === "object"
+        ? Object.values(sale.returns)
+        : [];
+    return {
+      ...sale,
+      items: (sale.items ?? []).map((item) => ({
+        ...item,
+        originalPrice: item.originalPrice ?? item.unitPrice,
+        returnedQty: item.returnedQty ?? 0,
+      })),
+      returns: returns.map((entry) => ({
+        ...entry,
+        items: Array.isArray(entry?.items)
+          ? entry.items
+          : entry?.items && typeof entry.items === "object"
+            ? Object.values(entry.items)
+            : [],
+      })),
+    };
+  });
 }
 
 function clone(data) {

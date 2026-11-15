@@ -458,6 +458,7 @@ export const en = {
   returnsPage: {
     title: "Return products",
     subtitle: "How many products came back, which payment was refunded, and on which date.",
+    all: "All time",
     today: "Today",
     week: "This week",
     month: "This month",
@@ -475,7 +476,7 @@ export const en = {
     history: "Return history",
     historyHint: "Each product that came back in this period, with its invoice and payment.",
     empty: "No products were returned in this period.",
-    emptyPeriodHasOlder: "No returns in these dates. Try This month, or widen From / To — older returns exist.",
+    emptyPeriodHasOlder: "No returns in these dates. Tap All time, or widen From / To — older returns exist.",
     emptyFilter: "No returned product matches this search or payment.",
     reason: "Reason",
     allPayments: "All payments",

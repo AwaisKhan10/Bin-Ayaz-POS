@@ -22,15 +22,48 @@ let lastSalesFp = "";
 let lastCategoriesFp = "";
 
 const DEFAULT_CATEGORIES = [
-  { id: "cat_general", name: "General", nameUr: "جنرل", color: "#C4A035" },
+  { id: "cat_general", name: "General", nameUr: "جنرل", color: "#C81E2B" },
   { id: "cat_jackets", name: "Jackets & Coats", nameUr: "جیکٹس اور کوٹ", color: "#1C1C1C" },
-  { id: "cat_shirts", name: "Shirts", nameUr: "شرٹس", color: "#6B5344" },
-  { id: "cat_trousers", name: "Trousers", nameUr: "پتلون", color: "#5C5346" },
-  { id: "cat_accessories", name: "Accessories", nameUr: "ایکسیسریز", color: "#8A7340" },
+  { id: "cat_shirts", name: "Shirts", nameUr: "شرٹس", color: "#8A6A4F" },
+  { id: "cat_trousers", name: "Trousers", nameUr: "پتلون", color: "#5C564E" },
+  { id: "cat_accessories", name: "Accessories", nameUr: "ایکسیسریز", color: "#7A3E48" },
 ];
 
 let started = false;
 let unsubscribers = [];
+
+/** Higher score = more complete return data (prefer local mid-write over stale cloud). */
+function returnFreshnessScore(sale) {
+  const returns = Array.isArray(sale?.returns)
+    ? sale.returns
+    : sale?.returns && typeof sale.returns === "object"
+      ? Object.values(sale.returns)
+      : [];
+  const returnRows = returns.length;
+  const returnItemRows = returns.reduce((sum, entry) => {
+    const items = Array.isArray(entry?.items)
+      ? entry.items
+      : entry?.items && typeof entry.items === "object"
+        ? Object.values(entry.items)
+        : [];
+    return sum + items.length;
+  }, 0);
+  const returnQty = returns.reduce((sum, entry) => {
+    const items = Array.isArray(entry?.items)
+      ? entry.items
+      : entry?.items && typeof entry.items === "object"
+        ? Object.values(entry.items)
+        : [];
+    return sum + items.reduce((qty, item) => qty + (Number(item?.quantity) || 0), 0);
+  }, 0);
+  const itemReturnedQty = (sale?.items ?? []).reduce(
+    (sum, item) => sum + (Number(item?.returnedQty) || 0),
+    0
+  );
+  const statusBoost =
+    sale?.status === "returned" ? 50 : sale?.status === "partially_returned" ? 25 : 0;
+  return returnRows * 1000 + returnItemRows * 100 + returnQty * 10 + itemReturnedQty + statusBoost;
+}
 
 function stop() {
   for (const unsub of unsubscribers) {
@@ -115,18 +148,7 @@ export const cloudSyncService = {
           const merged = (rows ?? []).map((remote) => {
             const loc = localById.get(remote.id);
             if (!loc) return remote;
-            const localReturns = Array.isArray(loc.returns) ? loc.returns.length : 0;
-            const remoteReturns = Array.isArray(remote.returns) ? remote.returns.length : 0;
-            if (localReturns > remoteReturns) return loc;
-            const localReturnedQty = (loc.items ?? []).reduce(
-              (sum, item) => sum + (Number(item.returnedQty) || 0),
-              0
-            );
-            const remoteReturnedQty = (remote.items ?? []).reduce(
-              (sum, item) => sum + (Number(item.returnedQty) || 0),
-              0
-            );
-            if (localReturnedQty > remoteReturnedQty) return loc;
+            if (returnFreshnessScore(loc) > returnFreshnessScore(remote)) return loc;
             return remote;
           });
           const sorted = [...merged].sort(
