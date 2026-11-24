@@ -61,7 +61,6 @@ export const reportsService = {
     const products = useDataStore.getState().products;
     const users = useDataStore.getState().users;
     const categories = useDataStore.getState().categories;
-    const revenue = sales.reduce((s, x) => s + x.netTotal, 0);
     const profit = sales.reduce((s, x) => s + x.profit, 0);
     // Count by return date (not original sale date), so today's returns always show.
     const periodReturns = this.returns(from, to).sort(
@@ -70,6 +69,10 @@ export const reportsService = {
     const returnsAmount = roundMoney(
       periodReturns.reduce((sum, entry) => sum + (Number(entry.totalRefund) || 0), 0)
     );
+    // Revenue: period sales at face value, minus refunds that happened in this period
+    // (by return date). A return on an old sale cuts today's money, not the sale day.
+    const grossSales = sales.reduce((s, x) => s + (Number(x.grandTotal) || 0), 0);
+    const revenue = roundMoney(grossSales - returnsAmount);
     const returnsCount = periodReturns.length;
     const returnsQty = periodReturns.reduce(
       (sum, entry) =>
@@ -88,13 +91,13 @@ export const reportsService = {
       const cashier = users.find((u) => u.id === sale.cashierId);
       cashierMap.set(sale.cashierId, {
         name: cashier?.name ?? "—",
-        total: (cashierMap.get(sale.cashierId)?.total ?? 0) + sale.netTotal,
+        total: (cashierMap.get(sale.cashierId)?.total ?? 0) + (Number(sale.grandTotal) || 0),
       });
       if (sale.salesmanId) {
         const salesman = users.find((u) => u.id === sale.salesmanId);
         salesmanMap.set(sale.salesmanId, {
           name: salesman?.name ?? "—",
-          total: (salesmanMap.get(sale.salesmanId)?.total ?? 0) + sale.netTotal,
+          total: (salesmanMap.get(sale.salesmanId)?.total ?? 0) + (Number(sale.grandTotal) || 0),
         });
       }
       for (const item of sale.items) {
@@ -155,14 +158,18 @@ export const reportsService = {
     const end = new Date();
     const start = subDays(end, days - 1);
     start.setHours(0, 0, 0, 0);
-    const sales = this.rangeSales(start.toISOString(), end.toISOString());
+    const from = start.toISOString();
+    const to = end.toISOString();
+    const sales = this.rangeSales(from, to);
+    const refundsByDay = refundTotalsByKey(this.returns(from, to), (d) => format(d, "yyyy-MM-dd"));
     return eachDayOfInterval({ start, end }).map((day) => {
       const key = format(day, "yyyy-MM-dd");
       const daySales = sales.filter((s) => format(new Date(s.createdAt), "yyyy-MM-dd") === key);
+      const gross = daySales.reduce((s, x) => s + (Number(x.grandTotal) || 0), 0);
       return {
         label: format(day, "dd MMM"),
         date: key,
-        sales: daySales.reduce((s, x) => s + x.netTotal, 0),
+        sales: roundMoney(gross - (refundsByDay.get(key) || 0)),
         profit: daySales.reduce((s, x) => s + x.profit, 0),
         tickets: daySales.length,
       };
@@ -172,14 +179,18 @@ export const reportsService = {
   monthlySeries() {
     const end = new Date();
     const start = startOfMonth(subDays(end, 210));
-    const sales = this.rangeSales(start.toISOString(), end.toISOString());
+    const from = start.toISOString();
+    const to = end.toISOString();
+    const sales = this.rangeSales(from, to);
+    const refundsByMonth = refundTotalsByKey(this.returns(from, to), (d) => format(d, "yyyy-MM"));
     return eachMonthOfInterval({ start, end }).map((month) => {
       const key = format(month, "yyyy-MM");
       const monthSales = sales.filter((s) => format(new Date(s.createdAt), "yyyy-MM") === key);
+      const gross = monthSales.reduce((s, x) => s + (Number(x.grandTotal) || 0), 0);
       return {
         label: format(month, "MMM"),
         date: key,
-        sales: monthSales.reduce((s, x) => s + x.netTotal, 0),
+        sales: roundMoney(gross - (refundsByMonth.get(key) || 0)),
         profit: monthSales.reduce((s, x) => s + x.profit, 0),
         tickets: monthSales.length,
       };
@@ -491,6 +502,18 @@ function coerceDate(value) {
   }
   const next = new Date(value);
   return Number.isNaN(next.getTime()) ? null : next;
+}
+
+/** Sum refund amounts keyed by return date (not original sale date). */
+function refundTotalsByKey(returnEntries, keyFn) {
+  const map = new Map();
+  for (const entry of returnEntries ?? []) {
+    const createdAt = coerceDate(entry?.createdAt);
+    if (!createdAt) continue;
+    const key = keyFn(createdAt);
+    map.set(key, (map.get(key) || 0) + (Number(entry.totalRefund) || 0));
+  }
+  return map;
 }
 
 function asReturnEntries(value) {
