@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   Ban,
@@ -11,6 +12,7 @@ import {
   ScanLine,
   ShoppingBag,
   Trash2,
+  Undo2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,6 +21,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ConfirmDialog, Modal } from "@/components/ui/modal";
 import { InvoicePreview } from "@/features/pos/invoice-preview";
 import { printSaleReceipt } from "@/lib/print-invoice";
+import { ReturnModal } from "@/features/sales/return-modal";
 import { SalesmanPicker } from "@/features/pos/salesman-picker";
 import { useI18n } from "@/i18n/provider";
 import { useAuthStore } from "@/store/auth.store";
@@ -32,10 +35,14 @@ import { ROLES } from "@/constants/roles";
 import {
   canApplyDiscount,
   canEditPrice,
+  canProcessReturn,
   canViewCostPrice,
   canViewProfit,
   maxDiscountPercent,
 } from "@/lib/permissions";
+import { FEATURE_FLAGS } from "@/constants/feature-flags";
+import { ROUTES } from "@/constants/routes";
+import { canReturnSale } from "@/lib/sales";
 import {
   cartTotals,
   changeDue,
@@ -52,8 +59,10 @@ import { normalizeBarcode } from "@/lib/barcode";
 
 export function PosScreen() {
   const { t } = useI18n();
+  const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const role = user?.role;
+  const allowReturn = FEATURE_FLAGS.returns && canProcessReturn(role);
   const products = useDataStore((s) => s.products);
   const categories = useDataStore((s) => s.categories);
   const settings = useSettingsStore((s) => s.settings);
@@ -69,6 +78,7 @@ export function PosScreen() {
   const [scanning, setScanning] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const [invoiceSale, setInvoiceSale] = useState(null);
+  const [returning, setReturning] = useState(null);
   const [showOriginalPrice, setShowOriginalPrice] = useState(false);
   const [addedId, setAddedId] = useState(null);
   const [completing, setCompleting] = useState(false);
@@ -675,6 +685,12 @@ export function PosScreen() {
                 {t("common.clear")}
               </Button>
             </div>
+            {allowReturn ? (
+              <Button size="sm" variant="outline" className="w-full" onClick={() => router.push(ROUTES.returns)}>
+                <Undo2 className="h-4 w-4" />
+                {t("pos.returnSale")}
+              </Button>
+            ) : null}
           </div>
         </div>
       </aside>
@@ -699,9 +715,25 @@ export function PosScreen() {
           <InvoicePreview
             sale={invoiceSale}
             onPrint={() => printSaleReceipt({ sale: invoiceSale, t })}
+            onReturn={
+              allowReturn && canReturnSale(invoiceSale)
+                ? () => {
+                    setReturning(invoiceSale);
+                    setInvoiceSale(null);
+                  }
+                : undefined
+            }
           />
         ) : null}
       </Modal>
+      <ReturnModal
+        sale={returning}
+        open={Boolean(returning)}
+        onOpenChange={(open) => !open && setReturning(null)}
+        onReturned={(next) => {
+          if (invoiceSale?.id === next.id) setInvoiceSale(next);
+        }}
+      />
     </div>
   );
 }

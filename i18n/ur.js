@@ -222,6 +222,7 @@ export const ur = {
     discountLocked: "ڈسکاؤنٹ کی حد پوری ہو گئی۔",
     heldEmpty: "کوئی ہولڈ ٹکٹ نہیں۔",
     invoice: "انوائس",
+    returnSale: "ریٹرن",
   },
   quickSale: {
     title: "فوری سیل",
@@ -256,6 +257,7 @@ export const ur = {
     changeSalesman: "سیلز مین بدلیں",
     empty: "ابھی کوئی پروڈکٹ نہیں۔",
     added: "شامل ہو گیا",
+    returnSale: "ریٹرن",
   },
   products: {
     title: "پروڈکٹس",
@@ -454,10 +456,15 @@ export const ur = {
     deleteFailed: "سیل حذف نہیں ہو سکی۔",
     deleted: "سیل حذف ہو گئی۔ اسٹاک بحال ہو گیا۔",
     forbidden: "صرف مالک سیل حذف کر سکتا ہے۔",
+    returnForbidden: "آپ کو ریٹرن کرنے کی اجازت نہیں۔",
   },
   returnsPage: {
     title: "ریٹرن پروڈکٹس",
-    subtitle: "کتنے پروڈکٹ واپس آئے، کس ادائیگی کی رقم واپس ہوئی، اور کس تاریخ کو۔",
+    subtitle: "ریٹرن لینے کے لیے انوائس اسکین کریں، پھر واپس آنے والی تفصیل دیکھیں۔",
+    processTitle: "ریٹرن لیں",
+    processHint: "رسید کا بارکوڈ اسکین کریں یا انوائس نمبر لکھیں، پھر ریٹرن دبائیں۔",
+    scanInvoice: "انوائس اسکین یا ٹائپ کریں…",
+    noAccess: "آپ کو ریٹرن کرنے کی اجازت نہیں۔",
     all: "سب",
     today: "آج",
     week: "اس ہفتے",

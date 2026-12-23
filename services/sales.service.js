@@ -7,7 +7,7 @@ import { useDataStore } from "@/store/data.store";
 import { useSettingsStore } from "@/store/settings.store";
 import { useUiStore } from "@/store/ui.store";
 import { allocateNextInvoiceNumber, COLLECTIONS, deleteCloudDoc, upsertCloudDoc } from "@/lib/firebase/cloud";
-import { canDeleteSale } from "@/lib/permissions";
+import { canDeleteSale, canProcessReturn } from "@/lib/permissions";
 
 function pad(n) {
   return String(n).padStart(5, "0");
@@ -302,6 +302,9 @@ export const salesService = {
   },
 
   returnSale(saleId, lines, { reason } = {}) {
+    const user = useAuthStore.getState().user;
+    if (!canProcessReturn(user?.role)) return { ok: false, error: "returnForbidden" };
+
     const store = useDataStore.getState();
     const current = store.sales.find((s) => s.id === saleId);
     if (!current) return { ok: false, error: "notFound" };

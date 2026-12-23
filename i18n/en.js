@@ -222,6 +222,7 @@ export const en = {
     discountLocked: "Discount limit reached.",
     heldEmpty: "No held tickets.",
     invoice: "Invoice",
+    returnSale: "Return",
   },
   quickSale: {
     title: "Quick sale",
@@ -256,6 +257,7 @@ export const en = {
     changeSalesman: "Change salesman",
     empty: "No products yet.",
     added: "Added",
+    returnSale: "Return",
   },
   products: {
     title: "Products",
@@ -454,10 +456,15 @@ export const en = {
     deleteFailed: "Could not delete this sale.",
     deleted: "Sale deleted. Stock restored.",
     forbidden: "Only the owner can delete sales.",
+    returnForbidden: "You do not have permission to process returns.",
   },
   returnsPage: {
     title: "Return products",
-    subtitle: "How many products came back, which payment was refunded, and on which date.",
+    subtitle: "Scan an invoice to take a return, then review what came back.",
+    processTitle: "Take a return",
+    processHint: "Scan the receipt barcode or type the invoice number, then press Return.",
+    scanInvoice: "Scan or type invoice…",
+    noAccess: "You do not have permission to process returns.",
     all: "All time",
     today: "Today",
     week: "This week",

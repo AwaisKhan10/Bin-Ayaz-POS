@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, Printer } from "lucide-react";
+import { Download, Printer, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ReceiptDocument } from "@/features/pos/receipt-document";
 import { useI18n } from "@/i18n/provider";
@@ -10,7 +10,7 @@ import { printSaleReceipt } from "@/lib/print-invoice";
 export { ReceiptDocument } from "@/features/pos/receipt-document";
 
 /** Single project-wide receipt format (80mm thermal slip). */
-export function InvoicePreview({ sale, onPrint }) {
+export function InvoicePreview({ sale, onPrint, onReturn }) {
   const { t } = useI18n();
   const { busy, downloadPdf, downloadPng } = useReceiptDownload();
   if (!sale) return null;
@@ -50,6 +50,12 @@ export function InvoicePreview({ sale, onPrint }) {
           <Printer className="h-4 w-4" />
           {t("invoice.print")}
         </Button>
+        {onReturn ? (
+          <Button variant="outline" onClick={onReturn}>
+            <Undo2 className="h-4 w-4" />
+            {t("sales.return")}
+          </Button>
+        ) : null}
       </div>
     </div>
   );

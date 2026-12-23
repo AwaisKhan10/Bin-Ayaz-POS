@@ -13,10 +13,15 @@ import { Button } from "@/components/ui/button";
 import { TableWrap, THead, Th, Td } from "@/components/ui/table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Pagination, paginate } from "@/components/ui/pagination";
+import { ReturnModal } from "@/features/sales/return-modal";
+import { ProcessReturnBar } from "@/features/sales/process-return-bar";
 import { useI18n } from "@/i18n/provider";
+import { useAuthStore } from "@/store/auth.store";
 import { useDataStore } from "@/store/data.store";
 import { useSettingsStore } from "@/store/settings.store";
 import { reportsService } from "@/services/reports.service";
+import { canProcessReturn } from "@/lib/permissions";
+import { FEATURE_FLAGS } from "@/constants/feature-flags";
 import { formatMoney, formatNumber } from "@/lib/currency";
 import { formatDate, formatTime } from "@/lib/format";
 import { salesPath } from "@/constants/routes";
@@ -51,8 +56,10 @@ function rangeFor(preset) {
 
 export function ReturnsScreen() {
   const { t } = useI18n();
+  const role = useAuthStore((s) => s.user?.role);
   const salesTick = useDataStore((s) => s.sales);
   const currency = useSettingsStore((s) => s.settings.currency);
+  const allowReturn = FEATURE_FLAGS.returns && canProcessReturn(role);
   // Default to all-time so completed returns always show.
   const initial = rangeFor("all");
   const [preset, setPreset] = useState("all");
@@ -61,6 +68,7 @@ export function ReturnsScreen() {
   const [query, setQuery] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("all");
   const [page, setPage] = useState(1);
+  const [returning, setReturning] = useState(null);
 
   const report = useMemo(() => {
     void salesTick;
@@ -100,9 +108,14 @@ export function ReturnsScreen() {
     setPage(1);
   };
 
+  if (!allowReturn) {
+    return <EmptyState icon={Undo2} title={t("returnsPage.noAccess")} />;
+  }
+
   return (
     <div>
       <PageHeader title={t("returnsPage.title")} subtitle={t("returnsPage.subtitle")} />
+      <ProcessReturnBar onOpenReturn={setReturning} />
 
       <div className="mb-4 flex flex-wrap items-end gap-2">
         <div className="flex flex-wrap gap-2">
@@ -346,6 +359,11 @@ export function ReturnsScreen() {
             <Pagination page={table.page} pageCount={table.pageCount} onPage={setPage} />
       </Card>
       ) : null}
+      <ReturnModal
+        sale={returning}
+        open={Boolean(returning)}
+        onOpenChange={(open) => !open && setReturning(null)}
+      />
     </div>
   );
 }

@@ -195,7 +195,7 @@ export function SalesScreen() {
             {showProfit ? <Th>{t("sales.profit")}</Th> : null}
             <Th>{t("sales.payment")}</Th>
             <Th>{t("sales.status")}</Th>
-            <Th className="min-w-[320px]">{t("common.actions")}</Th>
+            <Th className="sticky end-0 z-10 min-w-[320px] bg-surface-2">{t("common.actions")}</Th>
           </tr>
         </THead>
         <tbody>
@@ -242,12 +242,18 @@ export function SalesScreen() {
               <Td>
                 <Badge tone={saleStatusTone(s.status)}>{t(`sales.${s.status}`)}</Badge>
               </Td>
-              <Td>
+              <Td className="sticky end-0 z-10 bg-card">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Button size="sm" variant="outline" onClick={() => setView(s)}>
                     <Eye className="h-4 w-4" />
                     {t("sales.view")}
                   </Button>
+                  {allowReturn && canReturnSale(s) ? (
+                    <Button size="sm" variant="outline" onClick={() => setReturning(s)}>
+                      <Undo2 className="h-4 w-4" />
+                      {t("sales.return")}
+                    </Button>
+                  ) : null}
                   <Button
                     size="sm"
                     variant="outline"
@@ -267,12 +273,6 @@ export function SalesScreen() {
                     <Copy className="h-4 w-4" />
                     {t("sales.duplicate")}
                   </Button>
-                  {allowReturn && canReturnSale(s) ? (
-                    <Button size="sm" variant="ghost" onClick={() => setReturning(s)}>
-                      <Undo2 className="h-4 w-4" />
-                      {t("sales.return")}
-                    </Button>
-                  ) : null}
                   {allowDelete ? (
                     <Button
                       size="sm"
@@ -296,6 +296,14 @@ export function SalesScreen() {
           <InvoicePreview
             sale={view}
             onPrint={() => printSaleReceipt({ sale: view, t })}
+            onReturn={
+              allowReturn && canReturnSale(view)
+                ? () => {
+                    setReturning(view);
+                    setView(null);
+                  }
+                : undefined
+            }
           />
         ) : null}
       </Modal>

@@ -2,14 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Printer, Trash2 } from "lucide-react";
+import { Printer, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { ConfirmDialog, Modal } from "@/components/ui/modal";
 import { InvoicePreview } from "@/features/pos/invoice-preview";
 import { printSaleReceipt } from "@/lib/print-invoice";
+import { ReturnModal } from "@/features/sales/return-modal";
 import { useI18n } from "@/i18n/provider";
 import { useAuthStore } from "@/store/auth.store";
 import { useCartStore } from "@/store/cart.store";
@@ -25,11 +27,17 @@ import { findStock, groupedStock, splitLabels, stockRows, totalStock, variantKey
 import { colorImage } from "@/lib/product-media";
 import { useBarcodeBuffer, useScanAutoSubmit } from "@/hooks/use-barcode";
 import { BRAND } from "@/config/brand";
+import { canProcessReturn } from "@/lib/permissions";
+import { FEATURE_FLAGS } from "@/constants/feature-flags";
+import { ROUTES } from "@/constants/routes";
+import { canReturnSale } from "@/lib/sales";
 
 export function QuickSaleScreen() {
   const { t } = useI18n();
+  const router = useRouter();
   const role = useAuthStore((s) => s.user?.role);
   const user = useAuthStore((s) => s.user);
+  const allowReturn = FEATURE_FLAGS.returns && canProcessReturn(role);
   const users = useDataStore((s) => s.users);
   const settings = useSettingsStore((s) => s.settings);
   const items = useCartStore((s) => s.items);
@@ -56,6 +64,7 @@ export function QuickSaleScreen() {
   const [pending, setPending] = useState(null);
   const [showOriginalPrice, setShowOriginalPrice] = useState(false);
   const [invoiceSale, setInvoiceSale] = useState(null);
+  const [returning, setReturning] = useState(null);
   const [clearOpen, setClearOpen] = useState(false);
   const [completing, setCompleting] = useState(false);
   const completingRef = useRef(false);
@@ -830,6 +839,12 @@ export function QuickSaleScreen() {
               {t("common.clear")}
             </Button>
           </div>
+          {allowReturn ? (
+            <Button size="sm" variant="outline" className="w-full" onClick={() => router.push(ROUTES.returns)}>
+              <Undo2 className="h-4 w-4" />
+              {t("quickSale.returnSale")}
+            </Button>
+          ) : null}
         </div>
       </aside>
 
@@ -859,9 +874,25 @@ export function QuickSaleScreen() {
           <InvoicePreview
             sale={invoiceSale}
             onPrint={() => printSaleReceipt({ sale: invoiceSale, t })}
+            onReturn={
+              allowReturn && canReturnSale(invoiceSale)
+                ? () => {
+                    setReturning(invoiceSale);
+                    setInvoiceSale(null);
+                  }
+                : undefined
+            }
           />
         ) : null}
       </Modal>
+      <ReturnModal
+        sale={returning}
+        open={Boolean(returning)}
+        onOpenChange={(open) => !open && setReturning(null)}
+        onReturned={(next) => {
+          if (invoiceSale?.id === next.id) setInvoiceSale(next);
+        }}
+      />
     </div>
   );
 }
