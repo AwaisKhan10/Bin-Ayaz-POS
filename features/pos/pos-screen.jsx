@@ -78,6 +78,8 @@ export function PosScreen() {
   const [scanning, setScanning] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const [invoiceSale, setInvoiceSale] = useState(null);
+  /** Kept after modal close so sidebar Print can reprint the last slip. */
+  const [lastReceiptSale, setLastReceiptSale] = useState(null);
   const [returning, setReturning] = useState(null);
   const [showOriginalPrice, setShowOriginalPrice] = useState(false);
   const [addedId, setAddedId] = useState(null);
@@ -221,7 +223,11 @@ export function PosScreen() {
       useCartStore.getState().setLastCompleted(sale.id);
       useCartStore.getState().setSalesmanId(salesmanIdSnap);
       toast.success(`${t("pos.completed")} · ${sale.invoiceNumber}`);
+      setLastReceiptSale(sale);
       setInvoiceSale(sale);
+      if (settings.autoPrintOnComplete !== false) {
+        printSaleReceipt({ sale, t });
+      }
     } catch (error) {
       if (error?.code === "sale_complete_in_flight") return;
       console.error("complete sale", error);
@@ -238,7 +244,7 @@ export function PosScreen() {
       completingRef.current = false;
       setCompleting(false);
     }
-  }, [settings.taxPercent, showOriginalPrice, t]);
+  }, [settings.autoPrintOnComplete, settings.taxPercent, showOriginalPrice, t]);
 
   useEffect(() => {
     setScanning(true);
@@ -662,8 +668,12 @@ export function PosScreen() {
                 size="sm"
                 variant="outline"
                 className="px-2"
-                onClick={() => invoiceSale && setInvoiceSale(invoiceSale)}
-                disabled={!invoiceSale}
+                onClick={() => {
+                  const sale = invoiceSale || lastReceiptSale;
+                  if (!sale) return;
+                  printSaleReceipt({ sale, t });
+                }}
+                disabled={!invoiceSale && !lastReceiptSale}
               >
                 <Printer className="h-4 w-4" />
                 {t("common.print")}
@@ -732,6 +742,7 @@ export function PosScreen() {
         onOpenChange={(open) => !open && setReturning(null)}
         onReturned={(next) => {
           if (invoiceSale?.id === next.id) setInvoiceSale(next);
+          if (lastReceiptSale?.id === next.id) setLastReceiptSale(next);
         }}
       />
     </div>

@@ -259,7 +259,7 @@ export function SalesScreen() {
                     variant="outline"
                     onClick={() => {
                       setView(s);
-                      window.setTimeout(() => printSaleReceipt({ sale: s, t }), 250);
+                      printSaleReceipt({ sale: s, t });
                     }}
                   >
                     <Printer className="h-4 w-4" />

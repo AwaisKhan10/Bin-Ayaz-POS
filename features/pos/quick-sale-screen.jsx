@@ -64,6 +64,8 @@ export function QuickSaleScreen() {
   const [pending, setPending] = useState(null);
   const [showOriginalPrice, setShowOriginalPrice] = useState(false);
   const [invoiceSale, setInvoiceSale] = useState(null);
+  /** Kept after modal close so Print can reprint the last slip. */
+  const [lastReceiptSale, setLastReceiptSale] = useState(null);
   const [returning, setReturning] = useState(null);
   const [clearOpen, setClearOpen] = useState(false);
   const [completing, setCompleting] = useState(false);
@@ -357,7 +359,11 @@ export function QuickSaleScreen() {
       setPending(null);
       setStep("salesman");
       toast.success(`${t("pos.completed")} · ${sale.invoiceNumber}`);
+      setLastReceiptSale(sale);
       setInvoiceSale(sale);
+      if (settings.autoPrintOnComplete !== false) {
+        printSaleReceipt({ sale, t });
+      }
     } catch (error) {
       if (error?.code === "sale_complete_in_flight") return;
       console.error("complete sale", error);
@@ -374,7 +380,7 @@ export function QuickSaleScreen() {
       completingRef.current = false;
       setCompleting(false);
     }
-  }, [settings.taxPercent, showOriginalPrice, t]);
+  }, [settings.autoPrintOnComplete, settings.taxPercent, showOriginalPrice, t]);
 
   return (
     <div className="grid gap-4 lg:h-[calc(100dvh-6.75rem)] lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)] lg:overflow-hidden">
@@ -829,8 +835,12 @@ export function QuickSaleScreen() {
             <Button
               size="sm"
               variant="outline"
-              disabled={!invoiceSale}
-              onClick={() => invoiceSale && setInvoiceSale(invoiceSale)}
+              disabled={!invoiceSale && !lastReceiptSale}
+              onClick={() => {
+                const sale = invoiceSale || lastReceiptSale;
+                if (!sale) return;
+                printSaleReceipt({ sale, t });
+              }}
             >
               <Printer className="h-4 w-4" />
               {t("common.print")}
@@ -891,6 +901,7 @@ export function QuickSaleScreen() {
         onOpenChange={(open) => !open && setReturning(null)}
         onReturned={(next) => {
           if (invoiceSale?.id === next.id) setInvoiceSale(next);
+          if (lastReceiptSale?.id === next.id) setLastReceiptSale(next);
         }}
       />
     </div>
