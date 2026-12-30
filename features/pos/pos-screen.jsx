@@ -210,8 +210,9 @@ export function PosScreen() {
     setCompleting(true);
     useCartStore.getState().clearCart();
 
+    let sale = null;
     try {
-      const sale = await salesService.complete({
+      sale = await salesService.complete({
         items: cartItems,
         orderDiscount: orderDiscountSnap,
         paymentMethod: paymentMethodSnap,
@@ -220,14 +221,6 @@ export function PosScreen() {
         taxPercent: settings.taxPercent,
         showOriginalPrice,
       });
-      useCartStore.getState().setLastCompleted(sale.id);
-      useCartStore.getState().setSalesmanId(salesmanIdSnap);
-      toast.success(`${t("pos.completed")} · ${sale.invoiceNumber}`);
-      setLastReceiptSale(sale);
-      setInvoiceSale(sale);
-      if (settings.autoPrintOnComplete !== false) {
-        printSaleReceipt({ sale, t });
-      }
     } catch (error) {
       if (error?.code === "sale_complete_in_flight") return;
       console.error("complete sale", error);
@@ -240,9 +233,21 @@ export function PosScreen() {
         salesmanId: salesmanIdSnap,
       });
       toast.error(t("pos.completeFailed"));
+      return;
     } finally {
       completingRef.current = false;
       setCompleting(false);
+    }
+
+    useCartStore.getState().setLastCompleted(sale.id);
+    useCartStore.getState().setSalesmanId(salesmanIdSnap);
+    toast.success(`${t("pos.completed")} · ${sale.invoiceNumber}`);
+    setLastReceiptSale(sale);
+    setInvoiceSale(sale);
+    if (settings.autoPrintOnComplete !== false) {
+      Promise.resolve(printSaleReceipt({ sale, t })).catch((error) => {
+        console.error("print receipt", error);
+      });
     }
   }, [settings.autoPrintOnComplete, settings.taxPercent, showOriginalPrice, t]);
 
